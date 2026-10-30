@@ -1,0 +1,103 @@
+{
+  "snapshot": {
+    "schema": 1,
+    "seq": 7,
+    "purged": [],
+    "items": [
+      {
+        "id": "owner-a",
+        "short_id": "r6ni",
+        "kind": "todo",
+        "status": "open",
+        "priority": null,
+        "title": "owner-a",
+        "projects": [],
+        "contexts": [],
+        "metadata": {},
+        "body_md": "Concurrent server body must survive.",
+        "color": "cream",
+        "pos_x": 96,
+        "pos_y": 96,
+        "rot_deg": 0.5,
+        "z_index": 1,
+        "rev": 3,
+        "created_at": "2026-10-30T21:10:49.102Z",
+        "updated_at": "2026-10-30T21:10:50.759Z",
+        "completed_at": null,
+        "deleted_at": null
+      },
+      {
+        "id": "owner-b",
+        "short_id": "rkyj",
+        "kind": "todo",
+        "status": "open",
+        "priority": null,
+        "title": "owner-b",
+        "projects": [],
+        "contexts": [],
+        "metadata": {},
+        "body_md": "Offline generation two is the final body.",
+        "color": "cream",
+        "pos_x": 368,
+        "pos_y": 96,
+        "rot_deg": -0.75,
+        "z_index": 2,
+        "rev": 4,
+        "created_at": "2026-10-30T21:10:49.108Z",
+        "updated_at": "2026-10-30T21:10:52.198Z",
+        "completed_at": null,
+        "deleted_at": null
+      }
+    ]
+  },
+  "outbox": [],
+  "drafts": [
+    {
+      "operation": {
+        "id": "02980985-35a3-408d-aab5-635ce44c4683",
+        "cardId": "owner-a",
+        "base": 2,
+        "type": "edit",
+        "value": {
+          "title": "owner-a",
+          "body_md": "First delayed save.",
+          "color": "cream",
+          "kind": "todo"
+        },
+        "after": "60df37b7-ce57-4b68-81d4-ea1f36cfc7f2"
+      },
+      "error": "conflict"
+    },
+    {
+      "operation": {
+        "id": "0e044e6e-b983-4bb5-a8f4-8caf1b9a27cb",
+        "cardId": "owner-a",
+        "base": 3,
+        "type": "edit",
+        "value": {
+          "title": "owner-a",
+          "body_md": "Newer typing while first save is pending.",
+          "color": "cream",
+          "kind": "todo"
+        },
+        "after": "02980985-35a3-408d-aab5-635ce44c4683"
+      },
+      "error": "predecessor-failed"
+    }
+  ],
+  "editors": {
+    "cffa2ce9-a278-4577-b3b6-868066d5016b": {
+      "owner": "cffa2ce9-a278-4577-b3b6-868066d5016b",
+      "cardId": "owner-a",
+      "base": 3,
+      "type": "edit",
+      "generation": 2,
+      "value": {
+        "title": "",
+        "body_md": "Concurrent server body must survive.",
+        "color": "cream",
+        "kind": "todo"
+      }
+    }
+  }
+}

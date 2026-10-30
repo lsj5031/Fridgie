@@ -2,7 +2,8 @@
 "use strict";
 window.addEventListener("keydown", (event) => {
   if (event.target instanceof HTMLElement && event.target.closest("input,textarea,select")) return;
-  if (((event.metaKey || event.ctrlKey) && ["k", "n", "2", "Enter", "Backspace", "z"].includes(event.key)) || event.key === "n") {
+  if (event.isComposing) return;
+  if (((event.metaKey || event.ctrlKey) && ["k", "n", "p", "f", "r", "h", "j", "l", "1", "2", "0", ")", "=", "+", "-", "enter", "backspace", "z", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(event.key.toLowerCase())) || ["n", "ArrowUp", "ArrowDown", "Enter"].includes(event.key)) {
     event.preventDefault();
     window.BoardHost.receive(JSON.stringify({
       type: "host_key", key: event.key, ctrlKey: event.ctrlKey,

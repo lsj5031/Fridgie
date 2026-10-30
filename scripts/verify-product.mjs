@@ -148,5 +148,5 @@ try {
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get("Retry-After"), "60");
   pass("Key exchange is rate limited");
-  await writeFile(path.join(root, "docs/artifacts/product-results.json"), JSON.stringify({ date: "2026-10-31", level: "runtime", result: "passed", checks, isolatedState: path.relative(root, runtime.project) }, null, 2));
+  await writeFile(path.join(root, `docs/artifacts/product-${Date.now()}-results.json`), JSON.stringify({ date: new Date().toISOString(), level: "runtime", result: "passed", checks, isolatedState: path.relative(root, runtime.project) }, null, 2));
 } finally { await runtime.stop(); }

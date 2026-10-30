@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "checks": [
+    "Real local TLS Worker exchange sets Secure/HttpOnly/SameSite Strict cookie; authenticated browser and WSS become online",
+    "Non-loopback HTTP hostname rejected through actual HTTP request, without exposing listener outside loopback",
+    "Actual UI-generated QR decoded offline by macOS Vision; fresh browser exchanges fragment, clears it and never sends key in request URL"
+  ],
+  "errors": [],
+  "tls": "self-signed local test certificate; browser test context explicitly trusts it",
+  "qr": "actual generated PNG decoded by Vision, not native phone scan"
+}

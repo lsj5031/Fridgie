@@ -1,0 +1,10 @@
+{
+  "error": "locator.click: Error: strict mode violation: getByRole('button', { name: 'Trash', exact: true }) resolved to 3 elements:\n    1) <button aria-pressed=\"false\">Trash</button> aka getByRole('navigation', { name: 'Board filters' }).getByRole('button', { name: 'Trash' })\n    2) <button>Trash</button> aka getByRole('button', { name: 'Trash' }).nth(1)\n    3) <button>Trash</button> aka getByRole('button', { name: 'Trash' }).nth(2)\n\nCall log:\n  - waiting for getByRole('button', { name: 'Trash', exact: true })\n",
+  "checks": [
+    "Global palette selects archived card without reopening it; dirty Cmd-1 saves its owner before returning to Pending",
+    "Short-ID global search, wrapping arrows and IME-safe Enter retain Done status; preview shortcut works in editor",
+    "Focused iframe forwards native camera/filter shortcuts; exact 96px pan, zoom/reset and filter focus are observable",
+    "Project/context destinations count open tasks with bodies; completion and deletion undo targets survive interleaved actions independently"
+  ],
+  "errors": []
+}

@@ -9,30 +9,55 @@
 - **Sequence**: board-wide successful-change sequence. A repeated operation or
   repeated import does not add another change.
 - **Operation**: unique ID, card ID, base revision, action and validated fields.
+- **Predecessor**: optional `after` operation ID. Success, same card and exact
+  resulting base revision are required before a dependent mutation may apply.
+- **Purge marker**: content-free permanently reserved card ID and last revision.
 - **Draft**: complete rejected operation, retained rather than overwriting.
 - **Pass**: device-local review ordering. First left appends once, second left
   retains in remainder. It is not a due-date edit or spatial layout.
 
-Worker SQL schema is **1**, recorded in `schema_version`; tables are `settings`,
-`sessions`, `rates`, `items`, `operations`, `changes`, `imports`. IndexedDB
+Worker SQL schema is **2**, recorded in `schema_version`; tables are `settings`,
+`sessions`, `rates`, `items`, `operations`, `changes`, `imports`, `purged`. The
+additive version-1 upgrade creates `purged` and normalizes the version row,
+without rewriting card data, sessions or receipts. IndexedDB
 `fridgie-v1` is version **1**. CLI device and export formats are version **1**.
 Initialization is additive/idempotent. No destructive upgrade or migration of real
 data has been run. Future versions require an explicit tested migration.
 
 The one Durable Object is the only authoritative writer. SQL transactionSync
 atomically records a mutation and its receipt. A duplicate operation ID returns
-the original result; a changed payload using the same ID is rejected. Stale
+the original result before permanent purge; a changed payload using the same ID is rejected. Stale
 revisions become retained drafts. Even a matching-revision ordinary edit cannot
 resurrect a tombstone; only explicit `restore` can. Tombstones and operation
-receipts currently have no automatic GC, deliberately preventing old offline
-operations from silently resurrecting data.
+receipts have no automatic GC, deliberately preventing old offline operations
+from silently resurrecting data. Explicit purge requires a matching trashed
+revision, removes the row and scrubs that card's prior receipt payloads/results.
+Those old operation IDs subsequently reject rather than replay content.
+The purge operation itself remains idempotent. Its content-free marker is
+permanent: create, restore and additive import cannot reuse that full ID.
+Connected caches merge these markers before considering any item/old reply.
+This is logical content removal, not forensic secure erasure of SQLite free
+pages, existing backups, offline devices or independently retained user drafts.
 
 Browser IndexedDB writes the operation before attempting HTTP. Queued operations
 are overlaid on the last server snapshot. Server items merge by nondecreasing
 revision; WebSocket notifications trigger refresh, including notifications
 received during a running sync. Five retry delays (1/2/4/8/16s) are bounded per
 running client; online/manual Retry resets the budget. The queue remains durable
-after retry exhaustion. Body editors pin the revision at opening, not saving.
+after retry exhaustion. Body editors pin their opening revision and advance only
+along their own durable operation chain, not an unrelated remote snapshot.
+The server rejects descendants of a failed save, even if their predicted base
+happens to equal a later remote revision. This also protects undo operations
+from undoing an action that never committed.
+
+Every editor instance uses a separate owner ID and monotonic typing generation.
+Input is persisted to an owner-bound recovery record immediately, then debounced
+380ms into the outbox. Local enqueue clears only that owner's matching generation.
+Close/navigation flush continued typing before unmounting. Local persistence or
+validation failure leaves the editor mounted. Reload exposes unsaved records for
+explicit recovery; it never automatically replays another live tab's draft.
+Recovery copies keep the original until explicit discard. Network conflicts keep
+complete rejected operations. Local durability is not a server acknowledgement.
 
 ## Logical backups and migration
 
@@ -59,7 +84,12 @@ storage you control; no upload is performed.
 Imports are additive and atomic, never silent overwrite. Reimporting identical
 canonical data is a no-op, including after subsequent edits/recovery. A different
 import colliding with existing full or short IDs returns 409 without replacing
-anything. Restore a backup to a fresh deployment. Maximum import body is 5 MB;
+anything. Distinct imports containing purged IDs also reject; a previously
+imported identical fingerprint remains a no-op, never a resurrection.
+Restore a backup to a fresh deployment. Export
+schema remains 1 and omits purge markers; restoring to a fresh deployment is an
+explicit new board, not authority to resurrect content on the original board.
+Maximum import body is 5 MB;
 unsupported schemas or invalid entries are rejected.
 
 The migrator opens only the explicitly supplied SQLite file with `readOnly:true`,
@@ -88,8 +118,12 @@ VITE_BOARD_NAME=Kitchen VITE_BOARD_ID=kitchen npm run build
 The build writes a distinct document title, manifest name/ID and generated PWA
 icon. Set the deployment template's `name` and `BOARD_NAME` to match. Use separate
 deployments/origins, not path-based board directories. Distinct Kitchen/Garden
-build identities were checked locally; cloud addresses and installed native PWA
-identities have not been exercised.
+builds were exercised on actual separate local origins, including host-only
+cookie, IndexedDB and offline-shell isolation. Cookies are not isolated by port:
+the check uses distinct loopback hostnames, not merely two ports on one host.
+Cloud addresses and installed native PWA identities have not been exercised.
+The service worker precaches a generated build asset inventory during install,
+so first-visit offline reload does not require a second online visit.
 
 Generate a 256-bit initial key with `fridgie init`; configure the deployment's
 `BOARD_KEY` using its secret mechanism outside source control. Do not paste it into
@@ -99,7 +133,10 @@ environment variable is not rotation. Use authenticated Rotate in Share.
 
 HTTPS sessions set `Secure; HttpOnly; SameSite=Strict; Path=/`. Plain HTTP exchange
 is allowed only for loopback local development; non-loopback HTTP is rejected.
-The HTTPS cookie branch is source-reviewed, not a live production TLS assertion.
+The HTTPS cookie and authenticated WSS branch are exercised with a local
+self-signed test certificate, not production TLS certification. Generated QR PNGs
+are decoded offline with macOS Vision and exchanged in a fresh browser context;
+this is not evidence of native phone scanning or installation.
 Browser mutation/upgrade origins must match exactly. CLI uses Bearer device
 credentials, never a board key in a URL or argument. WS attachments contain only
 the session hash; broadcast/message handling checks validity. Rotation closes

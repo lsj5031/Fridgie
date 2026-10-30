@@ -14,7 +14,12 @@
     "test:product": "node scripts/verify-product.mjs",
     "test:browser": "node scripts/verify-browser.mjs",
     "test:data": "node scripts/verify-data.mjs",
-    "test:boundaries": "node scripts/verify-boundaries.mjs"
+    "test:boundaries": "node scripts/verify-boundaries.mjs",
+    "test:recovery": "node scripts/verify-recovery.mjs",
+    "test:editor": "node scripts/verify-editor.mjs",
+    "test:parity": "node scripts/verify-parity.mjs",
+    "test:tls-qr": "node scripts/verify-tls-qr.mjs",
+    "test:origins": "node scripts/verify-origins.mjs"
   },
   "dependencies": {
     "@solidjs/web": "2.0.0-rc.20",

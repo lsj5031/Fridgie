@@ -1,0 +1,8 @@
+{
+  "error": "Observable parity condition timed out",
+  "checks": [
+    "Global palette selects archived card without reopening it; dirty Cmd-1 saves its owner before returning to Pending",
+    "Short-ID global search, wrapping arrows and IME-safe Enter retain Done status; preview shortcut works in editor"
+  ],
+  "errors": []
+}

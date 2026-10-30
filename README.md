@@ -47,8 +47,11 @@ node cli/fridgie.mjs help
 Device files contain a credential, cache, durable outbox and conflict drafts,
 mode 0600. Concurrent CLI processes serialize writes with `proper-lockfile`.
 Offline commands save before networking; `sync` retries. A new edit conflict
-returns exit code 2 and retains a draft. `watch` streams changes while running;
-reconnect is explicit. Do not place credentials/backups in Git.
+returns exit code 2 and retains a draft. `watch` reconnects with five bounded
+delays and catches up the latest snapshot/outbox on open; `watch --json` emits
+versioned snapshots (not a lossless historical event journal). Run it again
+after retry exhaustion or log in after revocation. Do not place credentials or
+backups in Git.
 
 ## Use the board
 
@@ -61,13 +64,31 @@ shader and the actual readable card texture. Left defers to the end once; a seco
 left leaves that card in the pass remainder. No due date or desktop coordinate
 changes. The pass ends instead of cycling indefinitely. Tap or Edit opens the
 Solid editor. Vertical reading scrolls; horizontal input locks after 10px and
-requires 96px to commit. Pointer cancellation restores the card. Undo lasts 8s.
+requires 96px to commit. Pointer cancellation restores the card. The toast Undo
+lasts 8s; separate last-completion and last-deletion undo controls remain in
+Cards & keyboard actions for the current page session.
 Arrow keys and buttons work without swiping; reduced motion skips animated curls.
 
 Title syntax: `(A)`–`(Z)`, `+project`, `@context`, `key:value`. Stored metadata is
 retained when a shortcut is omitted. Markdown preview is sanitized. Done, Archive
-and Trash are distinct; Trash recovery is explicit. Changes are saved on **Save
-card**, not autosave. Native editor autosave/shortcut parity remains outstanding.
+and Trash are distinct; Trash recovery is explicit. Changes autosave after 380ms.
+Close/Escape and editor keyboard navigation first flush the latest owner-bound
+draft to the durable local outbox. Invalid titles veto close and remain
+recoverable after reload. “Saved locally” is not a server acknowledgement.
+Unsent edits and rejected revisions remain available as drafts.
+
+Cmd/Ctrl-K opens global search across Pending, Done and Archive, including
+`#short_id`, `+project` and `@context`. Cmd/Ctrl-N creates; Enter completes or
+reopens; Backspace trashes; Shift-P previews; 1 returns to the board; 2 edits;
+Shift-F focuses filters; Alt-arrows/HJKL pan; +/- zoom; 0 resets; Shift-0 centers;
+R retries sync. These modifiers are shown in Cards & keyboard actions.
+Cmd/Ctrl-Q remains the browser/OS command. Plain Tab traverses web controls.
+
+Trash offers a two-step **Delete forever** confirmation. CLI equivalent:
+`fridgie purge ID --confirm`. Permanent purge removes active board content and
+its historical operation payloads, retaining a content-free ID/revision marker.
+It cannot erase already downloaded device drafts, independent backups or
+physical SQLite free pages. See the data semantics below.
 
 Local copies remain on a device after revocation. Rotation invalidates network
 sessions, not already cached data. Closed PWAs do not execute background sync.
@@ -83,6 +104,11 @@ npm run test:product
 npm run test:data
 TMPDIR=~/code/fridgie-runner/tmp npm run test:browser
 TMPDIR=~/code/fridgie-runner/tmp npm run test:boundaries
+npm run test:recovery
+npm run test:editor
+npm run test:parity
+npm run test:tls-qr
+npm run test:origins
 ```
 
 All test databases are freshly generated under ignored `.fixtures/` or the
@@ -91,6 +117,9 @@ checks use the installed Mac Chrome with fresh profiles and genuine rendering,
 but **synthetic** mouse/pointer/keyboard input, not native iOS/Android touch.
 Tests write structured receipts/screenshots in `docs/artifacts/`; execution
 output belongs in `~/code/fridgie-runner/logs/`.
+The recovery suite uses actual elapsed 1/2/4/8/16-second timers, plus an 18-second
+quiet window. TLS/QR verification uses a private ephemeral self-signed local
+certificate and macOS Vision/Swift for offline decoding, not a native phone scan.
 
 The runtime fixture was copied to `claw` and exercised under celld 0.6.2, then
 compared with official Wrangler on Mac. See

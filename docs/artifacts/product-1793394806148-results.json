@@ -1,0 +1,19 @@
+{
+  "date": "2026-10-30T21:13:26.148Z",
+  "level": "runtime",
+  "result": "passed",
+  "checks": [
+    "Actual CLI init creates a private 256-bit board key without printing it",
+    "API auth, exact origin/CSRF and HttpOnly SameSite cookie",
+    "Two authenticated clients broadcast; concurrent duplicate IDs commit once; ID reuse rejected",
+    "Concurrent body edit has one winner and complete retained losing draft",
+    "Final move persists; deletion tombstone rejects stale offline edit; explicit recovery succeeds",
+    "Product whole-process restart retains board, session and duplicate-operation receipts",
+    "CLI mode 0600 credential; CRUD and offline outbox survive separate processes/reconnect",
+    "Concurrent CLI processes serialize one device file without lost outbox entries",
+    "CLI notes, priority, append/prepend, Markdown show, tag filters, archive and trash recovery",
+    "Rotation invalidates both sessions, closes existing WS and rejects previous board key",
+    "Key exchange is rate limited"
+  ],
+  "isolatedState": ".fixtures/product-1793394792717"
+}

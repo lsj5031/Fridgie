@@ -1,6 +1,10 @@
 import { applyOperation, type Card, type Operation, type Snapshot, type Outcome } from "../shared/model.ts";
 export interface Draft { operation: Operation; error: string }
-export interface LocalState { snapshot: Snapshot; outbox: Operation[]; drafts: Draft[] }
+export interface EditorDraft {
+  owner: string; cardId: string; base: number; generation: number; after?: string;
+  type: "create" | "edit"; value: Operation["value"];
+}
+export interface LocalState { snapshot: Snapshot; outbox: Operation[]; drafts: Draft[]; editors?: Record<string, EditorDraft> }
 const empty = (): LocalState => ({ snapshot: { schema: 1, seq: 0, items: [] }, outbox: [], drafts: [] });
 let database: Promise<IDBDatabase> | undefined;
 function db() {
@@ -38,21 +42,27 @@ export async function changeLocal(change: (state: LocalState) => LocalState) {
   channel?.postMessage("changed");
 }
 export function visibleCards(state: LocalState): Card[] {
-  const cards = new Map(state.snapshot.items.map((item) => [item.id, item]));
+  const purged = new Set(state.snapshot.purged?.map((item) => item.id));
+  const cards = new Map(state.snapshot.items.filter((item) => !purged.has(item.id)).map((item) => [item.id, item]));
   for (const op of state.outbox) {
+    if (purged.has(op.cardId)) continue;
     const result = applyOperation(cards.get(op.cardId), op, new Date().toISOString(), cards.size);
     if (result.ok && result.item) cards.set(op.cardId, result.item);
+    if (result.ok && result.purged) { cards.delete(op.cardId); purged.add(op.cardId); }
   }
   return [...cards.values()];
 }
-export async function enqueue(type: Operation["type"], cardId: string, value: Operation["value"], baseOverride?: number) {
+export async function enqueue(type: Operation["type"], cardId: string, value: Operation["value"], baseOverride?: number, after?: string, editor?: EditorDraft) {
   const id = crypto.randomUUID();
   await changeLocal((state) => {
     const current = visibleCards(state).find((item) => item.id === cardId);
-    const operation: Operation = { id, cardId, base: baseOverride ?? current?.rev ?? 0, type, value };
+    const predecessor = after || state.outbox.findLast((entry) => entry.cardId === cardId)?.id;
+    const operation: Operation = { id, cardId, base: baseOverride ?? current?.rev ?? 0, type, value, ...(predecessor ? { after: predecessor } : {}) };
     const result = applyOperation(current, operation, new Date().toISOString(), visibleCards(state).length);
     if (!result.ok && !["conflict", "deleted", "missing"].includes(result.error || "")) throw new Error(result.error);
-    return { ...state, outbox: [...state.outbox, operation] };
+    const editors = { ...state.editors };
+    if (editor && editors[editor.owner]?.cardId === cardId && editors[editor.owner]?.generation === editor.generation) delete editors[editor.owner];
+    return { ...state, editors, outbox: [...state.outbox, operation] };
   });
   void synchronize();
   return id;
@@ -91,7 +101,7 @@ export async function synchronize(reset = false): Promise<void> {
       const outcome: Outcome = await response.json();
       await changeLocal((state) => ({
         ...state,
-        snapshot: { ...state.snapshot, items: outcome.item ? mergeItems(state.snapshot.items, [outcome.item]) : state.snapshot.items },
+        snapshot: mergeSnapshot(state.snapshot, { schema: 1, seq: state.snapshot.seq, items: outcome.item ? [outcome.item] : [], purged: outcome.purged ? [outcome.purged] : [] }),
         outbox: state.outbox.filter((entry) => entry.id !== op.id),
         drafts: !outcome.ok && !state.drafts.some((draft) => draft.operation.id === op.id)
           ? [...state.drafts, { operation: op, error: outcome.error || "conflict" }] : state.drafts,
@@ -102,7 +112,7 @@ export async function synchronize(reset = false): Promise<void> {
     if (!response.ok) throw new Error(`Read ${response.status}`);
     const remote: Snapshot = await response.json();
     await changeLocal((state) => ({
-      ...state, snapshot: { schema: 1, seq: Math.max(remote.seq, state.snapshot.seq), items: mergeItems(state.snapshot.items, remote.items) },
+      ...state, snapshot: mergeSnapshot(state.snapshot, remote),
     }));
     setConnection("online");
     retries = 0;
@@ -128,6 +138,11 @@ export async function synchronize(reset = false): Promise<void> {
       timer = setTimeout(() => void synchronize(), 100);
     }
   }
+}
+function mergeSnapshot(local: Snapshot, remote: Snapshot): Snapshot {
+  const purged = new Map([...(local.purged || []), ...(remote.purged || [])].map((entry) => [entry.id, entry]));
+  return { schema: 1, seq: Math.max(local.seq, remote.seq), purged: [...purged.values()],
+    items: mergeItems(local.items, remote.items).filter((item) => !purged.has(item.id)) };
 }
 function schedule() {
   if (retries >= 5) return;

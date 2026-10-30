@@ -1,0 +1,55 @@
+{
+  "snapshot": {
+    "schema": 1,
+    "seq": 2,
+    "purged": [],
+    "items": [
+      {
+        "id": "owner-a",
+        "short_id": "r6ni",
+        "kind": "todo",
+        "status": "open",
+        "priority": null,
+        "title": "owner-a",
+        "projects": [],
+        "contexts": [],
+        "metadata": {},
+        "body_md": "Original body",
+        "color": "cream",
+        "pos_x": 96,
+        "pos_y": 96,
+        "rot_deg": 0.5,
+        "z_index": 1,
+        "rev": 1,
+        "created_at": "2026-10-30T21:09:11.413Z",
+        "updated_at": "2026-10-30T21:09:11.413Z",
+        "completed_at": null,
+        "deleted_at": null
+      },
+      {
+        "id": "owner-b",
+        "short_id": "rkyj",
+        "kind": "todo",
+        "status": "open",
+        "priority": null,
+        "title": "owner-b",
+        "projects": [],
+        "contexts": [],
+        "metadata": {},
+        "body_md": "Original body",
+        "color": "cream",
+        "pos_x": 368,
+        "pos_y": 96,
+        "rot_deg": -0.75,
+        "z_index": 2,
+        "rev": 1,
+        "created_at": "2026-10-30T21:09:11.418Z",
+        "updated_at": "2026-10-30T21:09:11.418Z",
+        "completed_at": null,
+        "deleted_at": null
+      }
+    ]
+  },
+  "outbox": [],
+  "drafts": []
+}

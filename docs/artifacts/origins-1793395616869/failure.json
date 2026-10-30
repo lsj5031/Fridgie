@@ -1,0 +1,8 @@
+{
+  "error": "page.waitForFunction: Timeout 30000ms exceeded.",
+  "checks": [
+    "Separate actual local origins serve distinct Kitchen/Garden builds, titles, brands, manifest IDs and PWA icon artwork",
+    "Same browser profile holds distinct host-only sessions and independent authenticated Durable Object contents without cross-board overwrite"
+  ],
+  "errors": []
+}

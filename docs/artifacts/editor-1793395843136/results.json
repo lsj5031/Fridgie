@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "checks": [
+    "380ms autosave persists through real API while editor remains open",
+    "Free-board positioned creation autosaves repeatedly without mixing create-only placement fields into later content edits",
+    "Continued typing forms causal revision chain; failed predecessor cannot overwrite matching remote revision; delayed ack cannot clear another owner",
+    "Multiple offline autosaves survive close/reload, then replay in order with exact final body",
+    "Dirty invalid close is vetoed; owner-bound draft survives reload and explicit recovery without text loss"
+  ],
+  "errors": [],
+  "level": "rendered synthetic; real API/IndexedDB; delayed transport"
+}

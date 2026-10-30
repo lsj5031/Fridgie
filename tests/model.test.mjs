@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyOperation, parseTitle, parseOperation, matchesCard } from "../shared/model.ts";
+import { applyOperation, parseTitle, parseOperation, matchesCard, matchesPalette } from "../shared/model.ts";
+import { keyboardAction } from "../src/keyboard.ts";
 import { startReview, reviewStep, reconcileReview, gesturePhase } from "../src/review.ts";
 
 const operation = (type, base, value = {}) => ({ id: crypto.randomUUID(), cardId: "card-a", type, base, value });
@@ -71,4 +72,31 @@ test("gesture axis locks, thresholds, invalid input rejected", () => {
   for (const value of [{}, { ...create, base: -1 }, { ...create, value: { title: "a", admin: true } }, operation("move", 1, { pos_x: NaN, pos_y: 50 })]) {
     assert.throws(() => parseOperation(value));
   }
+});
+test("purge requires matching trashed revision and returns content-free permanent marker", () => {
+  assert.equal(applyOperation(card, operation("purge", 1), "now").ok, false);
+  const deleted = applyOperation(card, operation("delete", 1), "now").item;
+  assert.equal(applyOperation(deleted, operation("purge", 1), "now").ok, false);
+  assert.deepEqual(applyOperation(deleted, operation("purge", 2), "now"), { ok: true, purged: { id: card.id, rev: 3 } });
+});
+test("operation predecessors are bounded stable identifiers and cannot refer to themselves", () => {
+  assert.throws(() => parseOperation({ ...create, after: create.id }));
+  assert.throws(() => parseOperation({ ...create, after: {} }));
+  assert.equal(parseOperation({ ...create, after: "previous-op" }).after, "previous-op");
+});
+test("palette accepts hash identity across statuses without changing card state", () => {
+  assert.equal(matchesPalette(card, "#" + card.short_id), true);
+  assert.equal(matchesPalette(card, "+home"), true);
+  assert.equal(matchesPalette(card, "@shops"), true);
+  assert.equal(matchesPalette({ ...card, status: "archived" }, "Oat"), true);
+});
+test("native modifier keymap covers camera, destinations, editing and composition safety", () => {
+  const key = (key, extra = {}) => keyboardAction({ key, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, isComposing: false, ...extra });
+  for (const [input, expected] of Object.entries({ k: "palette", n: "new", Enter: "complete", Backspace: "delete", "1": "board", "2": "editor", "=": "zoom-in", "+": "zoom-in", "-": "zoom-out", "0": "reset", ")": "centre", r: "refresh" })) assert.equal(key(input), expected);
+  for (const [input, expected] of Object.entries({ ArrowDown: "filter-next", ArrowUp: "filter-prev", ArrowLeft: "pan-left", ArrowRight: "pan-right", h: "pan-left", l: "pan-right", k: "pan-up", j: "pan-down" })) assert.equal(key(input, { altKey: true }), expected);
+  assert.equal(key("P", { shiftKey: true }), "preview");
+  assert.equal(key("F", { shiftKey: true }), "filters");
+  assert.equal(key("0", { shiftKey: true }), "centre");
+  assert.equal(key("Enter", { isComposing: true }), undefined);
+  assert.equal(key("q"), undefined); // Browser/OS owns Quit.
 });

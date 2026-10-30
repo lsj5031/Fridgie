@@ -12,11 +12,13 @@ export interface Card {
 }
 export interface Operation {
   id: string; cardId: string; base: number;
-  type: "create" | "edit" | "status" | "move" | "delete" | "restore";
+  after?: string;
+  type: "create" | "edit" | "status" | "move" | "delete" | "restore" | "purge";
   value: Record<string, unknown>;
 }
-export interface Snapshot { schema: 1; seq: number; items: Card[] }
-export interface Outcome { ok: boolean; item?: Card; error?: string; draft?: Operation }
+export interface Purged { id: string; rev: number }
+export interface Snapshot { schema: 1; seq: number; items: Card[]; purged?: Purged[] }
+export interface Outcome { ok: boolean; item?: Card; purged?: Purged; error?: string; draft?: Operation }
 export interface BoardExport { schema: 1; items: Card[] }
 
 export function parseExport(value: unknown): BoardExport {
@@ -95,6 +97,11 @@ export function matchesCard(card: Card, query: string) {
   const text = `${card.id} ${card.short_id} ${titleSyntax(card)} ${card.body_md}`.toLowerCase();
   return query.toLowerCase().split(/\s+/).filter(Boolean).every((term) => text.includes(term));
 }
+export function matchesPalette(card: Card, query: string) {
+  const q = query.trim().toLowerCase();
+  if (q.startsWith("#")) return card.short_id.includes(q.slice(1));
+  return matchesCard(card, q);
+}
 export function boardSlot(index: number) {
   return { pos_x: 96 + index % 4 * 272, pos_y: 96 + Math.floor(index / 4) * 264 };
 }
@@ -115,13 +122,14 @@ export function parseOperation(value: unknown): Operation {
   if (typeof op.id !== "string" || !identifier.test(op.id) ||
       typeof op.cardId !== "string" || !identifier.test(op.cardId) ||
       !Number.isSafeInteger(op.base) || Number(op.base) < 0 ||
-      !["create", "edit", "status", "move", "delete", "restore"].includes(String(op.type)) ||
+      !["create", "edit", "status", "move", "delete", "restore", "purge"].includes(String(op.type)) ||
       !op.value || typeof op.value !== "object" || Array.isArray(op.value)) throw new Error("Invalid operation");
+  if (op.after !== undefined && (typeof op.after !== "string" || !identifier.test(op.after) || op.after === op.id)) throw new Error("Invalid predecessor");
   const fields = op.value as Record<string, unknown>;
   const allowed: Record<string, string[]> = {
     create: ["title", "body_md", "color", "kind", "pos_x", "pos_y"],
     edit: ["title", "body_md", "color", "kind"], status: ["status"],
-    move: ["pos_x", "pos_y"], delete: [], restore: [],
+    move: ["pos_x", "pos_y"], delete: [], restore: [], purge: [],
   };
   if (Object.keys(fields).some((key) => !allowed[String(op.type)].includes(key))) throw new Error("Unknown field");
   for (const key of ["title", "body_md"]) {
@@ -154,9 +162,12 @@ export function applyOperation(current: Card | undefined, op: Operation, now: st
     } };
   }
   if (!current) return { ok: false, error: "missing", draft: op };
-  if (current.rev !== op.base || (current.deleted_at && op.type !== "restore")) {
+  if (current.rev !== op.base || (current.deleted_at && !["restore", "purge"].includes(op.type))) {
     return { ok: false, error: current.deleted_at ? "deleted" : "conflict", draft: op, item: current };
   }
+  if (op.type === "purge") return current.deleted_at
+    ? { ok: true, purged: { id: current.id, rev: current.rev + 1 } }
+    : { ok: false, error: "Trash the card before permanent deletion", draft: op, item: current };
   const next = { ...current, rev: current.rev + 1, updated_at: now };
   if (op.type === "edit") {
     const parsed = parseTitle(String(op.value.title));

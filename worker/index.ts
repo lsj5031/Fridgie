@@ -54,11 +54,13 @@ export class Board {
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, epoch INTEGER NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS rates (ip TEXT PRIMARY KEY, window INTEGER NOT NULL, attempts INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS purged (id TEXT PRIMARY KEY, rev INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, payload TEXT NOT NULL, response TEXT NOT NULL, status INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, op_id TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS imports (digest TEXT PRIMARY KEY, count INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY);
-      INSERT OR IGNORE INTO schema_version VALUES (1);
+      INSERT OR IGNORE INTO schema_version VALUES (2);
+      DELETE FROM schema_version WHERE version<2;
     `);
     ctx.blockConcurrencyWhile(async () => {
       if (!this.rows("SELECT id FROM settings").length && env.BOARD_KEY && env.BOARD_KEY.length >= 32) {
@@ -71,6 +73,7 @@ export class Board {
   }
   private snapshot() {
     return { schema: 1, seq: Number(this.rows("SELECT COALESCE(MAX(seq), 0) AS seq FROM changes")[0].seq),
+      purged: this.rows("SELECT id, rev FROM purged").map((row) => ({ id: String(row.id), rev: Number(row.rev) })),
       items: this.rows("SELECT data FROM items ORDER BY id").map((r) => JSON.parse(String(r.data)) as Card) };
   }
   private broadcast() {
@@ -122,7 +125,7 @@ export class Board {
         if (previous) return { ok: true, duplicate: true, count: Number(previous.count) };
         // Additive imports never replace existing content or resurrect a tombstone.
         const existing = this.snapshot().items;
-        if (data.items.some((item) => existing.some((card) => card.id === item.id || card.short_id === item.short_id))) return { ok: false, error: "Existing IDs: import into an empty board or a distinct deployment" };
+        if (data.items.some((item) => this.rows("SELECT id FROM purged WHERE id=?", item.id).length || existing.some((card) => card.id === item.id || card.short_id === item.short_id))) return { ok: false, error: "Existing or purged IDs: import into an empty board or a distinct deployment" };
         for (const item of data.items) this.ctx.storage.sql.exec("INSERT INTO items VALUES (?, ?)", item.id, JSON.stringify(item));
         this.ctx.storage.sql.exec("INSERT INTO imports VALUES (?, ?)", fingerprint, data.items.length);
         this.ctx.storage.sql.exec("INSERT INTO changes(op_id) VALUES (?)", `import:${fingerprint}`);
@@ -170,8 +173,18 @@ export class Board {
         if (duplicate) return duplicate.payload === payload
           ? { body: JSON.parse(String(duplicate.response)), status: Number(duplicate.status), changed: false }
           : { body: { ok: false, error: "operation-id-reuse" }, status: 409, changed: false };
+        const purged = this.rows("SELECT id, rev FROM purged WHERE id=?", op.cardId)[0];
+        if (purged) return { body: { ok: false, error: "purged", purged: { id: String(purged.id), rev: Number(purged.rev) } }, status: 409, changed: false };
         const record = this.rows("SELECT data FROM items WHERE id=?", op.cardId)[0];
-        const outcome: Outcome = applyOperation(record ? JSON.parse(String(record.data)) : undefined, op, new Date().toISOString(), this.rows("SELECT COUNT(*) AS n FROM items")[0].n as number);
+        const predecessor = op.after ? this.rows("SELECT payload, response FROM operations WHERE id=?", op.after)[0] : undefined;
+        const previous: Outcome | undefined = predecessor ? JSON.parse(String(predecessor.response)) : undefined;
+        // A failed optimistic save must not let its later revisions overwrite an
+        // unrelated writer that happens to reach the same revision number.
+        const dependencyFailed = op.after && (!previous?.ok || previous.item?.id !== op.cardId ||
+          previous.item.rev !== op.base || JSON.parse(String(predecessor!.payload)).cardId !== op.cardId);
+        const outcome: Outcome = dependencyFailed
+          ? { ok: false, error: "predecessor-failed", draft: op, ...(record ? { item: JSON.parse(String(record.data)) as Card } : {}) }
+          : applyOperation(record ? JSON.parse(String(record.data)) : undefined, op, new Date().toISOString(), this.rows("SELECT COUNT(*) AS n FROM items")[0].n as number);
         if (outcome.ok && outcome.item && op.type === "create") {
           const used = new Set(this.snapshot().items.map((item) => item.short_id));
           let candidate = parseInt(outcome.item.short_id, 36);
@@ -182,6 +195,15 @@ export class Board {
         const status = outcome.ok ? 200 : 409;
         if (outcome.ok && outcome.item) {
           this.ctx.storage.sql.exec("INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", op.cardId, JSON.stringify(outcome.item));
+          this.ctx.storage.sql.exec("INSERT INTO changes(op_id) VALUES (?)", op.id);
+        }
+        if (outcome.ok && outcome.purged) {
+          this.ctx.storage.sql.exec("DELETE FROM items WHERE id=?", op.cardId);
+          this.ctx.storage.sql.exec("INSERT INTO purged VALUES (?, ?)", op.cardId, outcome.purged.rev);
+          // Receipts must not retain the permanently removed title/body. IDs
+          // remain reserved; an old replay is rejected rather than resurrected.
+          this.ctx.storage.sql.exec("UPDATE operations SET payload='{}', response=?, status=409 WHERE json_extract(payload, '$.cardId')=?",
+            JSON.stringify({ ok: false, error: "purged", purged: outcome.purged }), op.cardId);
           this.ctx.storage.sql.exec("INSERT INTO changes(op_id) VALUES (?)", op.id);
         }
         this.ctx.storage.sql.exec("INSERT INTO operations VALUES (?, ?, ?, ?)", op.id, payload, JSON.stringify(outcome), status);

@@ -35,10 +35,13 @@ async function saveDevice(device) {
   await chmod(devicePath, 0o600);
 }
 function view(device) {
-  const cards = new Map(device.snapshot.items.map((item) => [item.id, item]));
+  const purged = new Set(device.snapshot.purged?.map((item) => item.id));
+  const cards = new Map(device.snapshot.items.filter((item) => !purged.has(item.id)).map((item) => [item.id, item]));
   for (const op of device.outbox) {
+    if (purged.has(op.cardId)) continue;
     const result = applyOperation(cards.get(op.cardId), op, new Date().toISOString(), cards.size);
-    if (result.ok) cards.set(op.cardId, result.item);
+    if (result.ok && result.item) cards.set(op.cardId, result.item);
+    if (result.ok && result.purged) { cards.delete(op.cardId); purged.add(op.cardId); }
   }
   return [...cards.values()];
 }
@@ -50,6 +53,10 @@ async function sync(device) {
     });
     if (![200, 409].includes(response.status)) throw new Error(`API ${response.status}; outbox retained`);
     const result = await response.json();
+    if (result.purged) {
+      device.snapshot.purged = [...(device.snapshot.purged || []).filter((entry) => entry.id !== result.purged.id), result.purged];
+      device.snapshot.items = device.snapshot.items.filter((item) => item.id !== result.purged.id);
+    }
     if (result.item) {
       const index = device.snapshot.items.findIndex((item) => item.id === result.item.id);
       if (index < 0) device.snapshot.items.push(result.item);
@@ -64,6 +71,80 @@ async function sync(device) {
   device.snapshot = await response.json();
   await saveDevice(device);
 }
+async function watch() {
+  const { default: WebSocket } = await import("ws");
+  const json = flag("json");
+  let socket, timer, stopped = false, retries = 0, work = Promise.resolve();
+  let finish;
+  const done = new Promise((resolve) => { finish = resolve; });
+  const report = (message) => (json ? console.error : console.log)(message);
+  function stop() {
+    stopped = true;
+    clearTimeout(timer);
+    socket?.close();
+    finish();
+  }
+  function refresh() {
+    work = work.then(async () => {
+      const release = await acquireDevice();
+      try {
+        // Never reuse the startup device object over another process's writes.
+        const latest = JSON.parse(await readFile(devicePath, "utf8"));
+        await sync(latest);
+        console.log(json ? JSON.stringify({ type: "snapshot", ...latest.snapshot }) : `Revision ${latest.snapshot.seq}`);
+      } finally { await release(); }
+    }).catch(() => report("Sync failed; local changes retained. Run fridgie sync to retry."));
+  }
+  async function connect() {
+    try {
+      const latest = JSON.parse(await readFile(devicePath, "utf8"));
+      if (stopped) return;
+      socket = new WebSocket(`${latest.url.replace(/^http/, "ws")}/api/events`, { headers: { Authorization: `Bearer ${latest.token}` } });
+      socket.on("open", () => {
+        retries = 0;
+        report("Watching board. Ctrl-C to stop.");
+        refresh(); // Catch up changes missed while disconnected, even without a new event.
+      });
+      socket.on("message", refresh);
+      socket.on("unexpected-response", (_request, response) => {
+        response.resume();
+        if ([401, 403].includes(response.statusCode)) {
+          report("Watch authorization expired. Log in again; local changes retained.");
+          process.exitCode = 1;
+          stop();
+        } else socket.terminate();
+      });
+      socket.on("error", () => { /* Close schedules bounded reconnect, without printing credential-bearing errors. */ });
+      socket.on("close", (code) => {
+        if (stopped) return;
+        if (code === 4001) {
+          report("Watch authorization expired. Log in again; local changes retained.");
+          process.exitCode = 1;
+          stop();
+        } else reconnect();
+      });
+    } catch { reconnect(); }
+  }
+  function reconnect() {
+    if (stopped) return;
+    if (retries >= 5) {
+      report("Watch retry budget exhausted. Run watch again to reconnect; local changes retained.");
+      process.exitCode = 1;
+      stop();
+      return;
+    }
+    const delay = 1000 * 2 ** retries++;
+    report(`Disconnected. Reconnecting in ${delay}ms.`);
+    timer = setTimeout(() => void connect(), delay);
+  }
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  try { await connect(); await done; await work; }
+  finally {
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+  }
+}
 async function run() {
   if (command === "help") {
     console.log(`fridgie init --dir PATH
@@ -76,8 +157,9 @@ fridgie show ID [--markdown]
 fridgie priority ID A|none
 fridgie append|prepend|replace ID TEXT
 fridgie done|reopen|archive|trash|restore ID
+fridgie purge ID --confirm
 fridgie move ID X Y
-fridgie sync|drafts|watch
+fridgie sync|drafts|watch [--json]
 fridgie export --file FILE
 fridgie import --file FILE
 fridgie migrate-board --sqlite FILE --file EXPORT_FILE
@@ -160,21 +242,7 @@ Keys are read from explicit files, never command arguments or printed.`);
   if (command === "sync") { await sync(device); console.log(`Synced ${device.snapshot.items.length} cards; ${device.drafts.length} conflict drafts retained.`); return; }
   if (command === "drafts") { console.log(JSON.stringify(device.drafts, null, 2)); return; }
   if (command === "watch") {
-    const { default: WebSocket } = await import("ws");
-    const ws = new WebSocket(`${device.url.replace(/^http/, "ws")}/api/events`, { headers: { Authorization: `Bearer ${device.token}` } });
-    let work = Promise.resolve();
-    ws.on("open", () => console.log("Watching board. Ctrl-C to stop."));
-    ws.on("message", () => { work = work.then(async () => {
-      const release = await acquireDevice();
-      try {
-        const latest = JSON.parse(await readFile(devicePath, "utf8"));
-        await sync(latest);
-        console.log(`Revision ${latest.snapshot.seq}`);
-      } finally { await release(); }
-    }).catch(() => console.error("Sync failed; reconnect with fridgie sync.")); });
-    ws.on("error", () => { console.error("WebSocket connection failed."); process.exitCode = 1; });
-    ws.on("close", () => { console.log("Disconnected. Run watch again to reconnect."); });
-    return;
+    return watch();
   }
   if (command === "list" || command === "export") {
     try { await sync(device); } catch { console.error("Offline or unauthorized: reading saved local data; outbox retained."); }
@@ -239,11 +307,16 @@ Keys are read from explicit files, never command arguments or printed.`);
       type = "edit"; value = { title };
     }
     else if (command === "move") { type = "move"; value = { pos_x: Number(args[1]), pos_y: Number(args[2]) }; }
+    else if (command === "purge") {
+      if (!flag("confirm")) throw new Error("Permanent deletion requires --confirm; trash the card first");
+      type = "purge"; value = {};
+    }
     else if (["trash", "restore"].includes(command)) { type = command === "trash" ? "delete" : "restore"; value = {}; }
     else if (["done", "reopen", "archive"].includes(command)) { type = "status"; value = { status: { done: "done", reopen: "open", archive: "archived" }[command] }; }
     else throw new Error("Unknown command. Run fridgie help.");
   }
-  const operation = parseOperation({ id: opId, cardId, base, type, value });
+  const after = device.outbox.findLast((entry) => entry.cardId === cardId)?.id;
+  const operation = parseOperation({ id: opId, cardId, base, type, value, ...(after ? { after } : {}) });
   const result = applyOperation(current, operation, new Date().toISOString(), items.length);
   if (!result.ok) throw new Error(result.error);
   device.outbox.push(operation);
@@ -260,7 +333,7 @@ Keys are read from explicit files, never command arguments or printed.`);
 }
 let release;
 try {
-  if (!["help", "init", "migrate-board"].includes(command)) release = await acquireDevice();
+  if (!["help", "init", "migrate-board", "watch"].includes(command)) release = await acquireDevice();
   await run();
 } catch (error) { console.error(error.message); process.exitCode = 1; }
 finally { await release?.(); }

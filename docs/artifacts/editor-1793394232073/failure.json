@@ -1,0 +1,8 @@
+{
+  "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'owner-b', exact: true })\n    - locator resolved to <button>owner-b</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <button class=\"draft-alert\">2 saved conflict drafts</button> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <button class=\"draft-alert\">2 saved conflict drafts</button> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    56 × waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - <button class=\"draft-alert\">2 saved conflict drafts</button> intercepts pointer events\n     - retrying click action\n       - waiting 500ms\n",
+  "checks": [
+    "380ms autosave persists through real API while editor remains open",
+    "Continued typing forms causal revision chain; failed predecessor cannot overwrite matching remote revision; delayed ack cannot clear another owner"
+  ],
+  "errors": []
+}

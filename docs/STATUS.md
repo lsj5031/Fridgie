@@ -1,4 +1,4 @@
-# Status, 2026-10-31
+# Status, continuation 002 (2026-10-30 UTC)
 
 Implemented and exercised locally, **not full scope completion**. One writer.
 Started from verified clean `develop`, `0c5e2a2d1ece32b5669bb3ede3dafb9032b4eb92`.
@@ -17,17 +17,31 @@ No remote, publishing, cloud deployment, real user DB access or Board edits.
   tombstones. IndexedDB cache/outbox, bounded retry, real offline shell/reload.
 - Reused actual Board shaders/mesh/painter/hit testing/curl/drag. Solid editor,
   sanitized Markdown, title shortcuts, search, filters, statuses, trash/recovery,
-  short undo, explicit tidy and camera controls/persistence.
+  short undo, independent completion/deletion undo targets, explicit tidy and
+  camera controls/persistence.
 - Phone paper stack, real readable card texture on original curl shader,
   horizontal lock/threshold/cancel, vertical reading, finite postponement pass,
   remainder, button/keyboard alternatives and reduced motion. Queue never writes
   desktop layout. Empty/one-card/all-done and offline swipe verified.
 - Node CLI with private credential/cache/outbox, cross-process file locking,
   CRUD/notes/priority/title edits/tag filters/statuses/layout/export/import.
-  Watch exists but its long-running stream is not yet independently exercised.
+  Watch reconnect/catch-up, concurrent writes, stdin and rotation are exercised.
 - Version-1 export/schema docs and backup restore. Read-only Board SQLite
   schema 1/2 migration, exact synthetic data parity and repeat-import dedup.
   Separate build names/manifests/icons verified. Deployment template provided.
+- Complete pinned native source crosswalk, including native workspace runtime,
+  recovery, UI tests, NSH sidebar/filter and CLI contracts.
+- Owner/generation-safe 380ms autosave and durable editor recovery. Dirty
+  close/navigation flush continued typing; invalid close keeps the owner editable.
+  Causal predecessor receipts reject descendants of failed optimistic saves.
+- Global open/done/archived palette, short-ID/tag search, IME-safe selection,
+  native portable keymap, Notes/project/context destinations. Browser/OS owns Quit.
+- Two-step permanent purge with content-free, non-reusable ID/revision markers.
+  Connected caches drop purged cards; stale offline drafts remain reviewable.
+  Active rows and old receipt content are removed, not forensic secure erasure.
+- Actual distinct Kitchen/Garden local origins, build identities, host-only
+  sessions, board contents and IndexedDB/offline-shell isolation. First-visit
+  offline asset precaching, without requiring an extra online reload.
 
 ## Exercised gates and evidence
 
@@ -59,28 +73,43 @@ All test DB/runtime state is ignored synthetic `.fixtures/` or fixture `.runs/`.
 Remote writes were only copied fixture/build and runtime outputs under
 `~/Code/experiments/fridgie-runtime-tests`; no source developed on Linux.
 
+## Continuation 002 validation
+
+New checks are repository-authored, not inherited native executable tests.
+See `docs/artifacts/continuation-002-results.json` for final receipts and opened
+screenshots. Existing 11 product groups, six data groups, 15 browser groups and
+five boundary groups also passed after the implementation changes. The supervisor
+update to `docs/artifacts/product-results.json` is preserved byte-for-byte; new
+product executions write timestamped receipts instead of replacing it.
+
+- Both TypeScript configurations and production build pass; 35 unit tests pass
+  (13 domain/review/keymap tests plus 22 inherited renderer/geometry tests).
+- Real unaccelerated 1/2/4/8/16-second retry budget, 18-second quiet window,
+  retained exact body, manual and actual online-event recovery.
+- Separate CLI stdin create/update/rejection, live JSON snapshot stream,
+  concurrent device writer, whole-runtime restart/reconnect/catch-up.
+- Rendered autosave, continued typing during delayed first request, causal
+  conflict chain, another owner unaffected by stale replies, multiple offline
+  autosaves/close/reload, invalid dirty-close veto and exact recovery.
+- Rendered global archived/Done search, IME/arrows, preview, camera/filter keys,
+  independent undo, confirmed purge and offline-client cache/draft reconciliation.
+- Actual local TLS Secure/HttpOnly cookie and authenticated WSS ping/pong;
+  non-loopback HTTP hostname rejection. Actual generated QR decoded offline via
+  macOS Vision, then exchanged and cleared in a fresh browser. No phone scan.
+
 ## Remaining gates, choose these next
 
 `docs/acceptance.csv` is the durable ledger. Remaining `not_run` entries are not
 mislabelled blockers:
 
-- **RUN-02**: final integrity check found the supplied reference incomplete
-  (86/463 files; all existing bytes match). Recovered all 463 files offline from
-  the exact local Git commit to read-only
-  `~/code/fridgie-runner/reference-complete-3fb4a683`. Supplied reference
-  and Board stayed unchanged. Finish the native UI crosswalk there; initial
-  runtime.rs inspection confirms save/draft ownership behavior still to port.
-- **DEP-02**: distinct live origins and installed PWA identity, build-only proof
-  so far. No cloud action authorized.
-- **AUTH-08, AUTH-09**: actual HTTPS Secure-cookie branch and QR decode/scan roundtrip.
-  Fragment clearing/exchange is exercised, QR generation is local source only.
-- **SYNC-04**: source-bounded retry is implemented, but timed exhaustion/retry
-  budget has not been observed through all five delays.
-- **CLI-01, CLI-03**: full parity is not claimed; exercise CLI watch/stream reconnect
-  and stdin flow. Common CRUD/title/status/tag/offline cases passed.
-- **PARITY-01–04**: native editor autosave/dirty-close recovery, complete native
-  shortcut set/global search, separate completion/deletion undo histories, and
-  permanent purge are not implemented. Save is explicit; one short undo action.
+- **CLI-01**: full CLI parity is not claimed. Remaining pinned CLI differences
+  include aliases/batch-ID/display-index resolution, color/actor options,
+  external `$EDITOR`, and event-journal output. Watch intentionally emits
+  authoritative snapshots with catch-up, not every historical event.
+- Native-specific UI layout/window geometry and NSH actor activity feed are not
+  reproduced. Portable behavior and intentional browser adaptations are in the
+  crosswalk. Preview/filter view-preference persistence is still narrower than
+  native; do not interpret exercised keymap parity as identical native UI.
 - **MOB-11, MOB-12**: iOS/Android native touch/install/safe-area verification not
   run. Tools exist, but no real device session was used. Do not promote synthetic
   input to native evidence.
@@ -93,9 +122,9 @@ cd ~/Code/fridgie-implementation
 npm run check && npm test && npm run test:product
 ```
 
-Next implementation slice: timed retry exhaustion + CLI watch/stdin observable
-tests, then the remaining native editor/keyboard parity. Read this file and PLAN
-before choosing it. For interactive startup, use README's isolated init/Worker
+Next implementation slice: remaining CLI parity, then view preferences and
+native installation when access exists.
+Read this file and PLAN before choosing it. For interactive startup, use README's isolated init/Worker
 commands. No test listener should remain running at handoff.
 
 ## Retained failures, not hidden
@@ -122,3 +151,28 @@ Final reference recovery also retained the original mismatch receipt. Python's
 older tarfile lacked `filter=`, so extraction used validated relative regular-file
 paths and exclusive writes, followed by complete byte verification and read-only
 permissions. No reference content was guessed or fetched.
+
+Continuation failures retained under `docs/artifacts/editor-*` and `parity-*`
+and runner `continuation-002-*.log`:
+
+- Conflict notice covered a card-index control; moved to the opposite corner.
+- Repeat schema initialization tried to reinsert/update version 1 over version 2;
+  replaced with idempotent version-2 insert and removal of obsolete version rows.
+- Solid 2 staged signal reads left a recovery record one input behind. Capturing
+  the input boundary value fixed exact-body reload recovery.
+- New nested summary made a test locator ambiguous; shortcut help now uses a
+  normal section. Trash navigation test now explicitly scopes to the navigation.
+- Camera test sampled before queued board-return/selection reconciliation;
+  it now waits for detached editor, expected board contents and rendered frames
+  before asserting an exact 96px movement, rather than weakening the assertion.
+- An esbuild teardown deadlock appeared after all parity assertions passed.
+  The local test harness now freezes Worker/shared source in each fresh fixture
+  and sends graceful SIGINT before a bounded SIGKILL fallback. This also prevents
+  development HMR from changing an in-flight acceptance run.
+- First self-signed TLS probe emitted certificate alerts. The isolated test
+  browser now pins the test certificate's SPKI and explicitly verifies WSS
+  ping/pong; no machine trust store or global TLS setting is changed.
+- The distinct-origin test exposed an actual first-visit offline failure:
+  HTML/JS loaded before service-worker control, so hashed bundles were uncached.
+  The build now emits a shell asset inventory and installation precaches it.
+  The unchanged test passes offline reload on both initial visits.

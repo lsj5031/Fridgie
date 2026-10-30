@@ -10,8 +10,9 @@ export default defineConfig({
   plugins: [solid(), {
     name: "fridgie-deployment-identity",
     transformIndexHtml: (html) => html.replace("<title>Fridgie</title>", `<title>${escape(boardName)}</title>`),
-    async writeBundle(options) {
+    async writeBundle(options, bundle) {
       const directory = path.resolve(options.dir || "dist");
+      await writeFile(path.join(directory, "shell-assets.json"), JSON.stringify(Object.keys(bundle).filter((file) => file.startsWith("assets/")).map((file) => `/${file}`)));
       const manifest = JSON.parse(await readFile(new URL("./public/manifest.webmanifest", import.meta.url), "utf8"));
       manifest.name = boardName; manifest.short_name = boardName; manifest.id = `/?board=${encodeURIComponent(boardId)}`;
       const palette = ["#2545d8", "#437054", "#923f32", "#674297", "#225b68"];

@@ -1,0 +1,90 @@
+{
+  "date": "2026-10-30",
+  "result": "passed for the exercised local gates, not full scope completion",
+  "runtime": "Official local Wrangler, frozen Worker/shared source per fresh synthetic fixture",
+  "browser": "Installed Google Chrome on Mac, fresh isolated profiles, genuine HTML/WebGL rendering with synthetic input",
+  "checks": [
+    {
+      "command": "npm run check",
+      "result": "Both browser and Worker TypeScript configurations passed",
+      "log": "~/code/fridgie-runner/logs/continuation-002-final-check.log"
+    },
+    {
+      "command": "npm test",
+      "result": "35 passed: 13 authored domain/review/keymap tests and 22 inherited renderer/geometry tests",
+      "log": "~/code/fridgie-runner/logs/continuation-002-final-unit.log"
+    },
+    {
+      "command": "npm run build",
+      "result": "Solid 2 production build and generated initial-offline asset inventory passed",
+      "log": "~/code/fridgie-runner/logs/continuation-002-final-build.log"
+    },
+    {
+      "command": "npm run test:product",
+      "groups": 11,
+      "evidence": "product-1793395383680-results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-002-product-02.log"
+    },
+    {
+      "command": "npm run test:data",
+      "groups": 6,
+      "evidence": "data-results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-002-data-02.log"
+    },
+    {
+      "command": "npm run test:browser",
+      "groups": 15,
+      "evidence": "browser-1793395716881/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-002-browser-03.log"
+    },
+    {
+      "command": "npm run test:boundaries",
+      "groups": 5,
+      "evidence": "boundaries-1793395724717/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-002-boundaries-03.log"
+    },
+    {
+      "command": "npm run test:editor",
+      "groups": 5,
+      "evidence": "editor-1793395843136/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-002-editor-09.log"
+    },
+    {
+      "command": "npm run test:parity",
+      "groups": 8,
+      "evidence": "parity-1793395292118/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-002-parity-05.log"
+    },
+    {
+      "command": "npm run test:recovery",
+      "groups": 7,
+      "evidence": "recovery-1793395296667/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-002-recovery-03.log"
+    },
+    {
+      "command": "npm run test:tls-qr",
+      "groups": 3,
+      "evidence": "tls-qr-1793395705311/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-002-tls-qr-04.log"
+    },
+    {
+      "command": "npm run test:origins",
+      "groups": 3,
+      "evidence": "origins-1793395700592/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-002-origins-02.log"
+    }
+  ],
+  "sourceCrosswalk": "../reference-inventory.md",
+  "visualInspection": "inspection.md",
+  "supervisorReceipt": "product-results.json preserved with isolatedState .fixtures/product-1793393730596",
+  "limitations": [
+    "No cloud deployment, publishing, public-network fetch, or real user database access",
+    "Accepted prior celld/Wrangler bounded fixture proof was not rerun or promoted to full product certification",
+    "Native iOS/Android touch, camera scan and actual PWA installation remain not_run",
+    "CLI-01 remains incomplete: native aliases, batch/display-index resolution, color/actor options, external editor and historical event stream",
+    "Native window geometry, NSH actor activity feed and full view-preference persistence are not reproduced",
+    "No mutator tool was available; mutation testing remains not_run",
+    "Permanent purge is logical removal, not forensic erasure of offline devices, backups or SQLite free pages"
+  ],
+  "failuresRetained": "Earlier editor/parity/origin failure directories and continuation-002 runner logs, including Solid 2 input staging, schema initialization, overlay interception, teardown and initial-offline asset failures"
+}

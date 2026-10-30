@@ -15,5 +15,5 @@
     "Rotation invalidates both sessions, closes existing WS and rejects previous board key",
     "Key exchange is rate limited"
   ],
-  "isolatedState": ".fixtures/product-1793393270105"
+  "isolatedState": ".fixtures/product-1793393730596"
 }

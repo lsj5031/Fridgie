@@ -186,8 +186,8 @@ try {
   pass("Actual desktop inward edge tear completes only after release with progressive rendered evidence");
   await dp.mouse.click(canvasBox.x + 1200, canvasBox.y + 650);
   await dp.keyboard.press("Meta+k");
-  await dp.waitForFunction(() => document.activeElement === document.querySelector("[name=search]"));
-  pass("Keyboard search shortcut forwards from focused WebGL iframe to Solid chrome");
+  await dp.waitForFunction(() => document.activeElement === document.querySelector("[name=palette]"));
+  pass("Keyboard global search shortcut forwards from focused WebGL iframe to Solid chrome");
   const reduced = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const rp = await reduced.newPage();
   await navigate(rp);

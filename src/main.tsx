@@ -1,11 +1,12 @@
 import { createSignal, createMemo, createEffect, onSettled, untrack, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
-import { marked } from "marked";
-import DOMPurify from "dompurify";
 import QRCode from "qrcode";
 import { toPng } from "html-to-image";
-import { titleSyntax, colors, parseTitle, matchesCard, type Card, type Operation } from "../shared/model.ts";
-import { readLocal, visibleCards, enqueue, synchronize, connection, changeLocal, type LocalState } from "./sync.ts";
+import { titleSyntax, matchesCard, type Card, type Operation } from "../shared/model.ts";
+import { readLocal, visibleCards, enqueue, synchronize, connection, changeLocal, type LocalState, type EditorDraft } from "./sync.ts";
+import { Editor, safeMarkdown } from "./editor.tsx";
+import { Palette } from "./palette.tsx";
+import { keyboardAction } from "./keyboard.ts";
 import { startReview, reviewStep, reconcileReview, gesturePhase, type Review } from "./review.ts";
 import "./style.css";
 
@@ -13,59 +14,8 @@ import "./style.css";
 let incomingKey: string | null = new URLSearchParams(location.hash.slice(1)).get("key");
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 type BridgeMessage = { type: string; id?: string; x?: number; y?: number; positions?: { id: string; x: number; y: number }[] };
-const safeMarkdown = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: false }), { FORBID_TAGS: ["img", "iframe"], FORBID_ATTR: ["style"] });
+type UndoAction = { card: Card; expected: number; review: Review; after: string; inverse: "restore" | "delete" | "status" };
 const boardName = import.meta.env.VITE_BOARD_NAME || "Fridgie";
-
-function Editor(props: { card: Card | null; seed?: { title: string; body_md: string }; position?: { x: number; y: number }; onClose: () => void; onSave: (type: Operation["type"], id: string, value: Operation["value"], base: number) => Promise<void> }) {
-  const initial = untrack(() => props.card);
-  const [title, setTitle] = createSignal(initial ? titleSyntax(initial) : untrack(() => props.seed?.title) || "");
-  const [body, setBody] = createSignal(initial?.body_md || untrack(() => props.seed?.body_md) || "");
-  const [color, setColor] = createSignal(initial?.color || "cream");
-  const [kind, setKind] = createSignal(initial?.kind || "todo");
-  const [preview, setPreview] = createSignal(false);
-  const [saving, setSaving] = createSignal(false);
-  const [error, setError] = createSignal("");
-  let titleField!: HTMLTextAreaElement;
-  onSettled(() => { titleField.focus(); });
-  async function save(event: Event) {
-    event.preventDefault();
-    if (saving()) return;
-    setSaving(true);
-    try {
-      await props.onSave(initial ? "edit" : "create", initial?.id || crypto.randomUUID(), {
-        title: title(), body_md: body(), color: color(), kind: kind(),
-        ...(!initial && props.position ? { pos_x: props.position.x, pos_y: props.position.y } : {}),
-      }, initial?.rev || 0);
-      props.onClose();
-    } catch (error) { setError(String(error)); }
-    finally { setSaving(false); }
-  }
-  return <div class="scrim" onClick={(event) => { if (event.target === event.currentTarget) props.onClose(); }}>
-    <section class="editor paper" role="dialog" aria-modal="true" aria-label={initial ? "Edit card" : "New card"} onKeyDown={(event) => {
-      if (event.key === "Escape") props.onClose();
-      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") void save(event);
-      if (event.key === "Tab") {
-        const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("input,textarea,button,select")).filter((el) => !el.hasAttribute("disabled"));
-        if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable.at(-1)?.focus(); }
-        if (!event.shiftKey && document.activeElement === focusable.at(-1)) { event.preventDefault(); focusable[0]?.focus(); }
-      }
-    }}>
-      <form onSubmit={save}>
-        <div class="card-head"><span>{initial ? `CARD / ${initial.short_id}` : "NEW CARD"}</span><button type="button" onClick={props.onClose} aria-label="Close editor">×</button></div>
-        <label>Title<textarea ref={(el) => { titleField = el; }} name="title" rows="2" value={title()} onInput={(event) => setTitle(event.currentTarget.value)} required maxlength="2000" placeholder="(A) Get milk +home @shops" /></label>
-        <div class="editor-options"><label>Paper<select value={color()} onChange={(event) => setColor(event.currentTarget.value as Card["color"])}><For each={colors}>{(stock) => <option value={stock}>{stock}</option>}</For></select></label>
-          <label>Kind<select value={kind()} onChange={(event) => setKind(event.currentTarget.value as Card["kind"])}><option value="todo">Task</option><option value="note">Note</option></select></label>
-          <button type="button" aria-pressed={preview() ? "true" : "false"} onClick={() => setPreview(!preview())}>Preview</button></div>
-        <Show when={!preview()} fallback={<div class="markdown preview" innerHTML={safeMarkdown(body())} />}>
-          <label>Notes<textarea name="body" value={body()} onInput={(event) => setBody(event.currentTarget.value)} placeholder="Markdown is welcome." /></label>
-        </Show>
-        <p class="hint">(A) priority · +project · @context · key:value</p>
-        <Show when={error()}><p role="alert">{error()}</p></Show>
-        <div class="editor-actions"><button type="button" onClick={props.onClose}>Cancel</button><button class="primary" disabled={saving()} type="submit">{saving() ? "Saving…" : "Save card"}</button></div>
-      </form>
-    </section>
-  </div>;
-}
 
 function App() {
   const [local, setLocal] = createSignal<LocalState>({ snapshot: { schema: 1, seq: 0, items: [] }, outbox: [], drafts: [] });
@@ -74,7 +24,7 @@ function App() {
   const [filter, setFilter] = createSignal("open");
   const [mobile, setMobile] = createSignal(matchMedia("(max-width: 700px)").matches);
   const [review, setReview] = createSignal<Review>(startReview([]));
-  const [editing, setEditing] = createSignal<{ card: Card | null; seed?: { title: string; body_md: string }; position?: { x: number; y: number } } | null>(null);
+  const [editing, setEditing] = createSignal<{ card: Card | null; seed?: { title: string; body_md: string }; position?: { x: number; y: number }; recovery?: EditorDraft; preview?: boolean } | null>(null);
   const [selected, setSelected] = createSignal<string | null>(null);
   const [error, setError] = createSignal("");
   const [key, setKey] = createSignal("");
@@ -83,13 +33,32 @@ function App() {
   const [qr, setQr] = createSignal("");
   const [dragX, setDragX] = createSignal(0);
   const [tearing, setTearing] = createSignal(false);
-  const [undo, setUndo] = createSignal<{ card: Card; expected: number; review: Review } | null>(null);
+  const [undo, setUndo] = createSignal<UndoAction | null>(null);
+  const [completionUndo, setCompletionUndo] = createSignal<UndoAction | null>(null);
+  const [deletionUndo, setDeletionUndo] = createSignal<UndoAction | null>(null);
+  const [purgeConfirm, setPurgeConfirm] = createSignal<string | null>(null);
+  const [palette, setPalette] = createSignal(false);
   const [draftsOpen, setDraftsOpen] = createSignal(false);
   const cards = createMemo(() => visibleCards(local()));
   const filtered = createMemo(() => {
     const q = query().toLowerCase();
-    return cards().filter((card) => (filter() === "trash" ? Boolean(card.deleted_at) : !card.deleted_at && (filter() === "all" || card.status === filter())) &&
-      matchesCard(card, q));
+    return cards().filter((card) => {
+      const scope = filter();
+      const included = scope === "trash" ? Boolean(card.deleted_at) : !card.deleted_at && (
+        scope === "all" || card.status === scope ||
+        scope === "notes" && card.status === "open" && (card.kind === "note" || Boolean(card.body_md.trim())) ||
+        scope.startsWith("project:") && card.status === "open" && card.projects.includes(scope.slice(8)) ||
+        scope.startsWith("context:") && card.status === "open" && card.contexts.includes(scope.slice(8)));
+      return included && matchesCard(card, q);
+    });
+  });
+  const tagFilters = createMemo(() => {
+    const counts = new Map<string, number>();
+    for (const card of cards().filter((card) => !card.deleted_at && card.status === "open")) {
+      for (const tag of card.projects) counts.set(`project:${tag}`, (counts.get(`project:${tag}`) || 0) + 1);
+      for (const tag of card.contexts) counts.set(`context:${tag}`, (counts.get(`context:${tag}`) || 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   });
   const pending = createMemo(() => filtered().filter((card) => card.status === "open" && !card.deleted_at));
   const top = createMemo(() => cards().find((card) => card.id === review().queue[0]));
@@ -144,24 +113,39 @@ function App() {
     setKey("");
     await synchronize(true);
   }
-  async function mutate(type: Operation["type"], id: string, value: Operation["value"], base?: number) {
-    await enqueue(type, id, value, base);
+  async function mutate(type: Operation["type"], id: string, value: Operation["value"], base?: number, after?: string) {
+    const operationId = await enqueue(type, id, value, base, after);
     setLocal(await readLocal());
+    return operationId;
   }
   async function status(card: Card, value: Card["status"] | "delete" | "restore") {
     const previous = review();
-    await mutate(value === "delete" || value === "restore" ? value : "status", card.id, value === "delete" || value === "restore" ? {} : { status: value }, card.rev);
-    setUndo({ card, expected: card.rev + 1, review: previous });
+    const after = await mutate(value === "delete" || value === "restore" ? value : "status", card.id, value === "delete" || value === "restore" ? {} : { status: value }, card.rev);
+    const action: UndoAction = { card, expected: card.rev + 1, review: previous, after, inverse: value === "delete" ? "restore" : value === "restore" ? "delete" : "status" };
+    setUndo(action);
+    if (value === "done") setCompletionUndo(action);
+    else if (completionUndo()?.card.id === card.id) setCompletionUndo(null);
+    if (value === "delete") setDeletionUndo(action);
+    else if (value === "restore" && deletionUndo()?.card.id === card.id) setDeletionUndo(null);
     clearTimeout(undoTimer);
     undoTimer = setTimeout(() => setUndo(null), 8000);
   }
-  async function undoLast() {
-    const action = undo();
+  async function undoAction(action: UndoAction | null) {
     if (!action) return;
-    const current = cards().find((card) => card.id === action.card.id);
-    await mutate(current?.deleted_at ? "restore" : "status", action.card.id, current?.deleted_at ? {} : { status: action.card.status }, action.expected);
+    await mutate(action.inverse, action.card.id, action.inverse === "status" ? { status: action.card.status } : {}, action.expected, action.after);
     setReview(action.review);
-    setUndo(null);
+    if (undo() === action) setUndo(null);
+    if (completionUndo() === action) setCompletionUndo(null);
+    if (deletionUndo() === action) setDeletionUndo(null);
+  }
+  const undoLast = () => undoAction(undo());
+  async function purge(card: Card) {
+    if (purgeConfirm() !== card.id) { setPurgeConfirm(card.id); return; }
+    await mutate("purge", card.id, {}, card.rev);
+    if (deletionUndo()?.card.id === card.id) setDeletionUndo(null);
+    if (completionUndo()?.card.id === card.id) setCompletionUndo(null);
+    if (undo()?.card.id === card.id) setUndo(null);
+    setPurgeConfirm(null);
   }
   async function decide(action: "complete" | "later") {
     const card = top();
@@ -218,6 +202,41 @@ function App() {
     if (card && !isReview()) send({ type: "select", id: card.id });
     setEditing({ card, position });
   }
+  function showPalette(value: boolean) {
+    if (value) lastFocus = document.activeElement as HTMLElement;
+    setPalette(value);
+    if (!value) lastFocus?.focus();
+  }
+  async function action(name: string, owner?: string) {
+    const current = visibleCards(await readLocal());
+    const card = current.find((card) => card.id === (owner || selected() || top()?.id));
+    if (name === "palette") showPalette(!palette());
+    if (name === "new") openEditor(null);
+    if (name === "complete" && card && !card.deleted_at) await status(card, card.status === "open" ? "done" : "open");
+    if (name === "delete" && card && !card.deleted_at) await status(card, "delete");
+    if ((name === "editor" || name === "preview") && card && !card.deleted_at) {
+      openEditor(card);
+      if (name === "preview") setEditing({ card, preview: true });
+    }
+    if (name === "board") {
+      setEditing(null);
+      if (["done", "archived", "trash", "all"].includes(filter())) setFilter("open");
+      frame?.focus();
+    }
+    if (name === "filters") document.querySelector<HTMLButtonElement>("nav button")?.focus();
+    if (name.startsWith("filter-")) {
+      const scopes = ["open", "done", "notes", ...tagFilters().map(([key]) => key)];
+      const index = Math.max(0, scopes.indexOf(filter()));
+      setFilter(scopes[(index + (name === "filter-next" ? 1 : -1) + scopes.length) % scopes.length]);
+    }
+    if (name.startsWith("pan-")) {
+      const [dx, dy] = ({ "pan-left": [-96, 0], "pan-right": [96, 0], "pan-up": [0, -96], "pan-down": [0, 96] } as Record<string, number[]>)[name];
+      send({ type: "camera", action: "pan", dx, dy });
+    }
+    if (name === "zoom-in" || name === "zoom-out") send({ type: "camera", action: "zoom", factor: name === "zoom-in" ? 1.12 : 1 / 1.12 });
+    if (name === "reset" || name === "centre") send({ type: "camera", action: name });
+    if (name === "refresh") await synchronize(true);
+  }
   onSettled(() => {
     const media = matchMedia("(max-width: 700px)");
     const resize = () => { setMobile(media.matches); setTimeout(syncBoard, 0); };
@@ -253,13 +272,21 @@ function App() {
       if (data.type === "new_note") openEditor(null);
     };
     const keyboard = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[role=dialog]")) return;
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); document.querySelector<HTMLInputElement>("[name=search]")?.focus(); }
+      if (event.isComposing || event.target instanceof HTMLElement && event.target.closest("[role=dialog]")) return;
+      const intent = keyboardAction(event);
+      if (intent) { event.preventDefault(); void action(intent).catch((error) => setError(String(error))); return; }
+      if (event.target instanceof HTMLElement && event.target.closest("input,textarea,select")) return;
       if (event.key.toLowerCase() === "n") { event.preventDefault(); openEditor(null); }
-      const active = cards().find((card) => card.id === selected());
-      if ((event.ctrlKey || event.metaKey) && event.key === "2" && active) { event.preventDefault(); openEditor(active); }
-      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && active) { event.preventDefault(); void status(active, active.status === "done" ? "open" : "done"); }
-      if ((event.ctrlKey || event.metaKey) && event.key === "Backspace" && active) { event.preventDefault(); void status(active, "delete"); }
+      if (!isReview() && ["ArrowDown", "ArrowUp"].includes(event.key) && filtered().length) {
+        event.preventDefault();
+        const index = filtered().findIndex((card) => card.id === selected());
+        const next = filtered()[(Math.max(index, 0) + (event.key === "ArrowDown" ? 1 : -1) + filtered().length) % filtered().length];
+        setSelected(next.id); send({ type: "select", id: next.id });
+      }
+      if (!isReview() && event.key === "Enter") {
+        const card = cards().find((card) => card.id === selected());
+        if (card) openEditor(card);
+      }
       if (isReview() && event.key === "ArrowRight") { event.preventDefault(); void decide("complete"); }
       if (isReview() && event.key === "ArrowLeft") { event.preventDefault(); void decide("later"); }
       if (isReview() && event.key === "Enter" && top()) openEditor(top()!);
@@ -293,9 +320,13 @@ function App() {
       <button class="connection" onClick={() => void synchronize(true)} title="Retry sync">{network()}<Show when={local().outbox.length}> · {local().outbox.length} saved locally</Show></button>
       <button aria-label="Share board" onClick={() => setShare(true)}>Share</button>
       <button class="primary" onClick={() => openEditor(null)}>+ New card</button></header>
-    <nav aria-label="Board filters"><div class="filters"><For each={["open", "done", "archived", "trash", "all"]}>{(value) =>
+    <nav aria-label="Board filters"><div class="filters"><For each={["open", "done", "notes", "archived", "trash", "all"]}>{(value) =>
       <button aria-pressed={filter() === value ? "true" : "false"} onClick={() => setFilter(value)}>{value === "open" ? "Pending" : value === "archived" ? "Archive" : value[0].toUpperCase() + value.slice(1)}</button>}</For></div>
+      <select aria-label="Project or context filter" value={filter().startsWith("project:") || filter().startsWith("context:") ? filter() : ""} onChange={(event) => setFilter(event.currentTarget.value || "open")}>
+        <option value="">Projects / contexts</option><For each={tagFilters()}>{([tag, count]) => <option value={tag}>{tag.startsWith("project:") ? "+" + tag.slice(8) : "@" + tag.slice(8)} ({count})</option>}</For>
+      </select>
       <input name="search" aria-label="Search cards" placeholder="Search cards   ⌘K" value={query()} onInput={(event) => setQuery(event.currentTarget.value)} />
+      <button class="find-any" onClick={() => showPalette(true)}>Find any card</button>
     </nav>
     <Show when={error()}><div role="alert" class="banner">{error()} <button onClick={() => setError("")}>Dismiss</button></div></Show>
     <Show when={network() === "locked"}><section class="unlock paper">
@@ -308,9 +339,17 @@ function App() {
       <iframe title="Free paper board" src="/board-board.html" ref={(el) => { frame = el; }} onLoad={syncBoard} />
       <details class="card-index"><summary>Cards & keyboard actions ({filtered().length})</summary>
         <div class="board-controls"><button onClick={() => send({ type: "reflow" })}>Tidy board</button><button onClick={() => send({ type: "camera", action: "centre" })}>Center</button><button aria-label="Zoom in" onClick={() => send({ type: "camera", action: "zoom", factor: 1.12 })}>+</button><button aria-label="Zoom out" onClick={() => send({ type: "camera", action: "zoom", factor: 1 / 1.12 })}>−</button></div>
+        <div class="board-controls">
+          <Show when={completionUndo()}><button onClick={() => void undoAction(completionUndo()).catch((error) => setError(String(error)))}>Undo complete</button></Show>
+          <Show when={deletionUndo()}><button onClick={() => void undoAction(deletionUndo()).catch((error) => setError(String(error)))}>Undo delete</button></Show>
+        </div>
+        <div class="shortcuts"><p>Cmd/Ctrl: K find any card · N new · Enter complete/reopen · Backspace trash · Shift-P preview · 1 board · 2 editor · Shift-F filters · R sync.</p>
+          <p>Cmd/Ctrl + Alt: ↑↓ cycle filters · ←→ or HJKL pan. Cmd/Ctrl +/- zoom · 0 reset · Shift-0 center. Arrows choose · Enter edits · Tab moves focus · Escape closes after saving locally. Cmd/Ctrl-Q stays with your browser/OS.</p></div>
         <For each={filtered()}>{(card) =>
         <div class="index-row"><button onClick={() => openEditor(card)}>{card.title}</button>
-          <Show when={!card.deleted_at} fallback={<button onClick={() => void status(card, "restore")}>Restore</button>}>
+          <Show when={!card.deleted_at} fallback={<><button onClick={() => void status(card, "restore")}>Restore</button>
+            <button onClick={() => void purge(card).catch((error) => setError(String(error)))}>{purgeConfirm() === card.id ? "Confirm delete forever" : "Delete forever"}</button>
+            <Show when={purgeConfirm() === card.id}><button onClick={() => setPurgeConfirm(null)}>Keep in Trash</button></Show></>}>
             <button onClick={() => void status(card, card.status === "done" ? "open" : "done")}>{card.status === "done" ? "Reopen" : "Done"}</button>
             <button onClick={() => void status(card, "archived")}>Archive</button><button onClick={() => void status(card, "delete")}>Trash</button>
           </Show></div>}</For></details>
@@ -347,17 +386,23 @@ function App() {
     </Show>
     <Show when={undo()}><div class="undo" role="status">Card updated <button onClick={() => void undoLast().catch((error) => setError(String(error)))}>Undo</button></div></Show>
     <Show when={local().drafts.length}><button class="draft-alert" onClick={() => setDraftsOpen(!draftsOpen())}>{local().drafts.length} saved conflict drafts</button></Show>
+    <Show when={Object.keys(local().editors || {}).length && !editing()}><section class="drafts paper" aria-label="Unsaved editor drafts"><h2>Unsaved editor drafts</h2>
+      <For each={Object.values(local().editors || {})}>{(draft) => <article><pre>{String(draft.value.title)}{"\n"}{String(draft.value.body_md || "")}</pre>
+        <button onClick={() => setEditing({ card: cards().find((card) => card.id === draft.cardId) || null, recovery: draft })}>Recover in editor</button>
+        <button onClick={() => void changeLocal((state) => { const editors = { ...state.editors }; delete editors[draft.owner]; return { ...state, editors }; })}>Discard unsaved draft</button>
+      </article>}</For></section></Show>
     <Show when={draftsOpen()}><section class="drafts paper"><h2>Nothing was overwritten.</h2><For each={local().drafts}>{(draft) =>
       <article><p>{draft.error}</p><pre>{JSON.stringify(draft.operation.value, null, 2)}</pre>
         <button onClick={() => {
           const current = cards().find((card) => card.id === draft.operation.cardId);
           const title = String(draft.operation.value.title || current && titleSyntax(current) || "Recovered draft");
           const body_md = String(draft.operation.value.body_md ?? current?.body_md ?? "");
-          if (current && !current.deleted_at) openEditor({ ...current, ...parseTitle(title), body_md });
+          if (current && !current.deleted_at) setEditing({ card: current, seed: { title, body_md } });
           else setEditing({ card: null, seed: { title, body_md } });
         }}>Copy to editor</button>
         <button onClick={() => void changeLocal((state) => ({ ...state, drafts: state.drafts.filter((d) => d.operation.id !== draft.operation.id) }))}>Discard draft</button></article>}</For><button onClick={() => setDraftsOpen(false)}>Close drafts</button></section></Show>
-    <Show when={editing()}>{(editor) => <Editor card={editor().card} seed={editor().seed} position={editor().position} onClose={() => setEditing(null)} onSave={mutate} />}</Show>
+    <Show when={editing()}>{(editor) => <Editor card={editor().card} seed={editor().seed} position={editor().position} recovery={editor().recovery} initialPreview={editor().preview} onClose={() => setEditing(null)} onAction={(name, id) => void action(name, id).catch((error) => setError(String(error)))} />}</Show>
+    <Show when={palette()}><Palette cards={cards()} onClose={() => showPalette(false)} onSelect={(card) => { showPalette(false); setFilter(card.status); setQuery(""); openEditor(card); }} /></Show>
     <Show when={share()}><div class="scrim"><section class="paper sharing" role="dialog" aria-modal="true" aria-label="Share board">
       <div class="card-head"><span>KEY HOLDERS CAN EDIT</span><button onClick={() => { setShare(false); setShareKey(""); }} aria-label="Close sharing">×</button></div>
       <h2>Leave the key with someone.</h2><p>The key stays in the QR fragment, never in a query string.</p>
