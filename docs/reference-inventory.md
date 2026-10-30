@@ -11,7 +11,7 @@ Source: supplied read-only archive subset of commit
 | Same, bridge/dispatch | Full snapshot, keyed update, select, completion, deleted, reflow, camera, reduced motion | BOARD-01, MOB-09 |
 | `crates/board-core/src/model.rs` | Priority A-Z, unique projects/contexts, identifier metadata excluding slash values, five paper colors, deterministic board slots and rotation | EDIT-02, MOB-08 |
 | `crates/board-core/src/db.rs` | SQLite schema v2, soft deletion separate from status, immediate transactions, event sequence, title/body search, exact stored positions | EDIT-03, EDIT-04, DATA-04 |
-| `crates/board-cli/src/main.rs`, `tests/cli.rs` | CLI inventory (further port pending) | CLI-01 |
+| `crates/board-cli/src/main.rs`, `tests/cli.rs` | CLI commands and native addressing/editor/journal semantics | CLI-01 |
 | `SPEC.md`, `README.md`, `docs/cli-agent-guide.md` | Native UI/business inventory completed against full sources below | RUN-02 |
 
 Final byte-integrity checking found the supplied directory had only 86 of 463
@@ -66,3 +66,39 @@ geometry, the full counted NSH sidebar/activity feed and persistent view
 preferences are not reproduced. CLI-01 stays incomplete for the differences
 listed above. See `artifacts/continuation-002-results.json` for exact receipts,
 not an implication that completing this inventory establishes full native parity.
+
+## Continuation 003 resolution
+
+The earlier gap table is historical. `verify-cli.mjs` now exercises native aliases,
+default/open-list ordering and display indexes, exact full/short/numeric identity
+precedence, whole-batch pre-resolution/dedup/rejection, color/actor/JSON options,
+external VISUAL/EDITOR flow and real action/actor/payload journal output.
+The CLI `set_title` path preserves omitted priority/tag sets while replacing
+explicit nonempty sets, unlike the editor's authoritative tag sets. This was
+checked against `db.rs::set_title`, not inferred only from the command parser.
+Archive preserves the completion timestamp; reopen clears it.
+
+`worker/index.ts` schema 3 commits journal and bounded activity atomically with
+each successful mutation. Watch retains its event cursor through restart,
+paginates at 100, catches up after reconnect and supports explicit `--after`.
+`--snapshots` is a separate compatibility mode. Journal/actor semantics do not
+claim trustworthy user identity or native IPC transport.
+
+`verify-views.mjs` covers portable filter/selection/preview/disclosure persistence,
+open/Done/Notes/tag counts, activity selection, newest-first 24-group truncation,
+consecutive actor/item/action coalescing, purge-safe titles and offline reload.
+The activity projection is persisted separately from the lossless event journal;
+250 repeated matching saves do not push unrelated entries out of the panel.
+No fake agent-connectivity indicator is supplied.
+
+Intentional web adaptations: explicit device/deployment instead of nearest
+workspace discovery; same-origin HTTP/WS instead of native SQLite/IPC; strict
+revision conflicts and durable outbox; board-coordinate bounds 8–6000;
+confirmed purge only after Trash; portable filter/disclosure controls instead of
+native window bounds/NSH panel geometry. Plain piped output has no ANSI codes.
+VISUAL/EDITOR is one executable path, like the pinned native implementation,
+with safer private unique temporary files and cleanup on failed editing.
+Old native event history is not migrated or invented during an upgrade.
+
+Exact exercised receipts and remaining native-device/mutation gates are in
+`artifacts/continuation-003-results.json` and `STATUS.md`.

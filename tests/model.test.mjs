@@ -1,12 +1,55 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyOperation, parseTitle, parseOperation, matchesCard, matchesPalette } from "../shared/model.ts";
+import { applyOperation, parseTitle, parseOperation, matchesCard, matchesPalette, displayOrder, resolveCard, operationEvent, coalesceActivity } from "../shared/model.ts";
+import { parsePreferences } from "../src/preferences.ts";
 import { keyboardAction } from "../src/keyboard.ts";
 import { startReview, reviewStep, reconcileReview, gesturePhase } from "../src/review.ts";
 
 const operation = (type, base, value = {}) => ({ id: crypto.randomUUID(), cardId: "card-a", type, base, value });
 const create = operation("create", 0, { title: "(A) Get milk +home @shops due:today", body_md: "**Oat** milk" });
 const card = applyOperation(undefined, create, "2026-10-31T00:00:00.000Z").item;
+test("display order and identity resolution use exact identities before positive open indexes", () => {
+  const items = [
+    { ...card, id: "first", short_id: "abcd", priority: null },
+    { ...card, id: "intended", short_id: "0001", priority: "B" },
+    { ...card, id: "high", short_id: "high", priority: "A" },
+  ];
+  assert.deepEqual(displayOrder(items).map((item) => item.id), ["high", "intended", "first"]);
+  assert.equal(resolveCard(items, "1").id, "high");
+  assert.equal(resolveCard(items, "0001").id, "intended");
+  assert.equal(resolveCard(items, "#ABCD").id, "first");
+  assert.throws(() => resolveCard(items, "0"), /positive/);
+  assert.throws(() => resolveCard([...items, { ...items[0], id: "ambiguous" }], "abcd"), /Ambiguous/);
+  items[1].deleted_at = "now";
+  assert.throws(() => resolveCard(items, "0001"), /trash/);
+  assert.equal(resolveCard(items, "0001", true, false).id, "intended");
+  assert.equal(resolveCard(items, "1", true, false), undefined);
+});
+test("semantic journal excludes text, validates actors, and coalesces only consecutive matching activity", () => {
+  const event = operationEvent({ ...create, actor: "agent" }, card);
+  assert.deepEqual(event.payload, { kind: "todo", status: "open" });
+  assert.equal(event.actor, "agent");
+  assert.equal(applyOperation(card, { ...operation("status", 1, { status: "done" }), actor: "agent" }, "now").item.actor, "agent");
+  assert.ok(!JSON.stringify(event).includes(card.body_md));
+  assert.throws(() => parseOperation({ ...create, actor: "\n" }));
+  assert.throws(() => parseOperation({ ...create, actor: "x".repeat(65) }));
+  const events = Array.from({ length: 30 }, (_, index) => ({ ...event, seq: index + 1, item_id: `card-${index}` }));
+  events.push({ ...events.at(-1), seq: 31 }, { ...events.at(-1), seq: 32, actor: "user" });
+  const activity = coalesceActivity(events);
+  assert.equal(activity.length, 24);
+  assert.deepEqual(activity.slice(0, 3).map((entry) => entry.seq), [32, 31, 29]);
+  assert.deepEqual(events.slice(-2).map((entry) => entry.seq), [31, 32]);
+  const moved = applyOperation(card, parseOperation(operation("move", 1, { pos_x: 420, pos_y: 260, color: "sage" })), "now").item;
+  assert.equal(moved.color, "sage");
+  assert.equal(moved.body_md, card.body_md);
+});
+test("portable view preferences validate persisted data and exclude content or credentials", () => {
+  assert.deepEqual(parsePreferences(null), { filter: "open", selected: null, preview: false, indexOpen: false, activityOpen: false });
+  assert.deepEqual(parsePreferences({ filter: "project:Home", selected: "known-id", preview: true, indexOpen: true, activityOpen: true, token: "private" }),
+    { filter: "project:Home", selected: "known-id", preview: true, indexOpen: true, activityOpen: true });
+  assert.equal(parsePreferences({ filter: "invalid", selected: "<script>", preview: "true" }).filter, "open");
+  assert.equal(parsePreferences({ selected: "<script>" }).selected, null);
+});
 test("search matches every term across body, identity, project, context and metadata", () => {
   assert.equal(matchesCard(card, "MILK +home @shops Oat due:today"), true);
   assert.equal(matchesCard(card, "milk missing"), false);
@@ -38,6 +81,12 @@ test("tombstone rejects even matching-revision edits; explicit restore only", ()
   assert.ok(deleted.deleted_at);
   assert.equal(applyOperation(deleted, operation("edit", 2, { title: "resurrect" }), "now").error, "deleted");
   assert.equal(applyOperation(deleted, operation("restore", 2), "now").item.deleted_at, null);
+});
+test("archive preserves completion timestamp and reopen clears it", () => {
+  const completed = applyOperation(card, operation("status", 1, { status: "done" }), "completed").item;
+  const archived = applyOperation(completed, operation("status", 2, { status: "archived" }), "archived").item;
+  assert.equal(archived.completed_at, "completed");
+  assert.equal(applyOperation(archived, operation("status", 3, { status: "open" }), "reopened").item.completed_at, null);
 });
 test("move is isolated from content and review never writes coordinates or metadata", () => {
   const moved = applyOperation(card, operation("move", 1, { pos_x: 600, pos_y: 400 }), "now").item;

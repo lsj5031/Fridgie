@@ -97,7 +97,7 @@ try {
   await cli("login", "--url", runtime.base, "--key-file", keyFile, "--device", device);
   assert.equal((await stat(device)).mode & 0o777, 0o600);
   await cli("add", "CLI card +home", "--body", "CLI body", "--device", device);
-  assert.match(await cli("list", "--search", "CLI card", "--device", device), /CLI body/);
+  assert.match(await cli("list", "--search", "CLI card", "--json", "--device", device), /CLI body/);
   await runtime.stop();
   await cli("add", "Offline CLI survives", "--body", "Durable outbox", "--device", device);
   const offline = JSON.parse(await readFile(device, "utf8"));
@@ -119,8 +119,11 @@ try {
   await cli("priority", note.id, "Z", "--device", device);
   await cli("append", note.id, "continued", "--device", device);
   await cli("prepend", note.id, "A", "--device", device);
+  const retagged = JSON.parse(await cli("show", note.id, "--json", "--device", device));
+  assert.deepEqual(retagged.projects, ["project"]);
+  assert.equal(retagged.priority, "Z");
   assert.match(await cli("show", note.id, "--markdown", "--device", device), /Long Markdown body/);
-  const listed = JSON.parse(await cli("list", "--notes", "--project", "project", "--context", "desk", "--device", device));
+  const listed = JSON.parse(await cli("list", "--notes", "--project", "project", "--context", "desk", "--json", "--device", device));
   assert.equal(listed.length, 1); assert.equal(listed[0].priority, "Z");
   assert.equal(listed[0].metadata.due, "tomorrow");
   await cli("done", note.id, "--device", device);

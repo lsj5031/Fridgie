@@ -19,7 +19,9 @@
     "test:editor": "node scripts/verify-editor.mjs",
     "test:parity": "node scripts/verify-parity.mjs",
     "test:tls-qr": "node scripts/verify-tls-qr.mjs",
-    "test:origins": "node scripts/verify-origins.mjs"
+    "test:origins": "node scripts/verify-origins.mjs",
+    "test:cli": "node scripts/verify-cli.mjs",
+    "test:views": "node scripts/verify-views.mjs"
   },
   "dependencies": {
     "@solidjs/web": "2.0.0-rc.20",

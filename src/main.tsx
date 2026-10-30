@@ -7,6 +7,7 @@ import { readLocal, visibleCards, enqueue, synchronize, connection, changeLocal,
 import { Editor, safeMarkdown } from "./editor.tsx";
 import { Palette } from "./palette.tsx";
 import { keyboardAction } from "./keyboard.ts";
+import { readPreferences, writePreferences } from "./preferences.ts";
 import { startReview, reviewStep, reconcileReview, gesturePhase, type Review } from "./review.ts";
 import "./style.css";
 
@@ -18,14 +19,18 @@ type UndoAction = { card: Card; expected: number; review: Review; after: string;
 const boardName = import.meta.env.VITE_BOARD_NAME || "Fridgie";
 
 function App() {
+  const preferences = readPreferences();
   const [local, setLocal] = createSignal<LocalState>({ snapshot: { schema: 1, seq: 0, items: [] }, outbox: [], drafts: [] });
   const [network, setNetwork] = createSignal(connection);
   const [query, setQuery] = createSignal("");
-  const [filter, setFilter] = createSignal("open");
+  const [filter, setFilter] = createSignal(preferences.filter);
   const [mobile, setMobile] = createSignal(matchMedia("(max-width: 700px)").matches);
   const [review, setReview] = createSignal<Review>(startReview([]));
   const [editing, setEditing] = createSignal<{ card: Card | null; seed?: { title: string; body_md: string }; position?: { x: number; y: number }; recovery?: EditorDraft; preview?: boolean } | null>(null);
-  const [selected, setSelected] = createSignal<string | null>(null);
+  const [selected, setSelected] = createSignal<string | null>(preferences.selected);
+  const [preview, setPreview] = createSignal(preferences.preview);
+  const [indexOpen, setIndexOpen] = createSignal(preferences.indexOpen);
+  const [activityOpen, setActivityOpen] = createSignal(preferences.activityOpen);
   const [error, setError] = createSignal("");
   const [key, setKey] = createSignal("");
   const [share, setShare] = createSignal(false);
@@ -40,6 +45,13 @@ function App() {
   const [palette, setPalette] = createSignal(false);
   const [draftsOpen, setDraftsOpen] = createSignal(false);
   const cards = createMemo(() => visibleCards(local()));
+  const counts = createMemo(() => {
+    const live = cards().filter((card) => !card.deleted_at);
+    return Object.fromEntries(["open", "done", "notes", "archived", "trash", "all"].map((scope) => [scope,
+      scope === "trash" ? cards().length - live.length : scope === "all" ? live.length :
+      live.filter((card) => scope === "notes" ? card.status === "open" && (card.kind === "note" || Boolean(card.body_md.trim())) : card.status === scope).length]));
+  });
+  createEffect(() => ({ filter: filter(), selected: selected(), preview: preview(), indexOpen: indexOpen(), activityOpen: activityOpen() }), writePreferences);
   const filtered = createMemo(() => {
     const q = query().toLowerCase();
     return cards().filter((card) => {
@@ -216,7 +228,7 @@ function App() {
     if (name === "delete" && card && !card.deleted_at) await status(card, "delete");
     if ((name === "editor" || name === "preview") && card && !card.deleted_at) {
       openEditor(card);
-      if (name === "preview") setEditing({ card, preview: true });
+      if (name === "preview") { setPreview(true); setEditing({ card, preview: true }); }
     }
     if (name === "board") {
       setEditing(null);
@@ -321,9 +333,9 @@ function App() {
       <button aria-label="Share board" onClick={() => setShare(true)}>Share</button>
       <button class="primary" onClick={() => openEditor(null)}>+ New card</button></header>
     <nav aria-label="Board filters"><div class="filters"><For each={["open", "done", "notes", "archived", "trash", "all"]}>{(value) =>
-      <button aria-pressed={filter() === value ? "true" : "false"} onClick={() => setFilter(value)}>{value === "open" ? "Pending" : value === "archived" ? "Archive" : value[0].toUpperCase() + value.slice(1)}</button>}</For></div>
+      <button aria-pressed={filter() === value ? "true" : "false"} onClick={() => setFilter(value)}>{value === "open" ? "Pending" : value === "archived" ? "Archive" : value[0].toUpperCase() + value.slice(1)}<span class="filter-count" aria-hidden="true" data-count={counts()[value]} /></button>}</For></div>
       <select aria-label="Project or context filter" value={filter().startsWith("project:") || filter().startsWith("context:") ? filter() : ""} onChange={(event) => setFilter(event.currentTarget.value || "open")}>
-        <option value="">Projects / contexts</option><For each={tagFilters()}>{([tag, count]) => <option value={tag}>{tag.startsWith("project:") ? "+" + tag.slice(8) : "@" + tag.slice(8)} ({count})</option>}</For>
+        <option value="" selected={!filter().startsWith("project:") && !filter().startsWith("context:")}>Projects / contexts</option><For each={tagFilters()}>{([tag, count]) => <option value={tag} selected={filter() === tag}>{tag.startsWith("project:") ? "+" + tag.slice(8) : "@" + tag.slice(8)} ({count})</option>}</For>
       </select>
       <input name="search" aria-label="Search cards" placeholder="Search cards   ⌘K" value={query()} onInput={(event) => setQuery(event.currentTarget.value)} />
       <button class="find-any" onClick={() => showPalette(true)}>Find any card</button>
@@ -337,7 +349,7 @@ function App() {
     </section></Show>
     <Show when={isReview()} fallback={<main class="desktop">
       <iframe title="Free paper board" src="/board-board.html" ref={(el) => { frame = el; }} onLoad={syncBoard} />
-      <details class="card-index"><summary>Cards & keyboard actions ({filtered().length})</summary>
+      <details class="card-index" open={indexOpen()} onToggle={(event) => setIndexOpen(event.currentTarget.open)}><summary>Cards & keyboard actions ({filtered().length})</summary>
         <div class="board-controls"><button onClick={() => send({ type: "reflow" })}>Tidy board</button><button onClick={() => send({ type: "camera", action: "centre" })}>Center</button><button aria-label="Zoom in" onClick={() => send({ type: "camera", action: "zoom", factor: 1.12 })}>+</button><button aria-label="Zoom out" onClick={() => send({ type: "camera", action: "zoom", factor: 1 / 1.12 })}>−</button></div>
         <div class="board-controls">
           <Show when={completionUndo()}><button onClick={() => void undoAction(completionUndo()).catch((error) => setError(String(error)))}>Undo complete</button></Show>
@@ -384,6 +396,21 @@ function App() {
           <p class="gesture-hint">Swipe right to tear off. Left to leave for later.</p></Show>
       </main>
     </Show>
+    <details class="activity-feed" open={activityOpen()} onToggle={(event) => setActivityOpen(event.currentTarget.open)}>
+      <summary>Activity ({local().snapshot.activity?.length || 0})</summary>
+      <Show when={local().snapshot.activity?.length} fallback={<p>No recorded activity yet.</p>}>
+        <ol><For each={local().snapshot.activity || []}>{(event) => {
+          const current = () => cards().find((card) => card.id === event.item_id);
+          return <li data-actor={event.actor} data-action={event.action} data-seq={event.seq}>
+            <span class="activity-actor">{event.actor}</span> {event.action} <span class="activity-id">#{event.short_id}</span>
+            <Show when={current()} fallback={<span class="activity-title">Removed card</span>}>
+              {(card) => <button onClick={() => { setFilter(card().deleted_at ? "trash" : card().status); openEditor(card()); }}>{card().title}</button>}
+            </Show>
+            <time datetime={event.created_at}>{new Date(event.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+          </li>;
+        }}</For></ol>
+      </Show>
+    </details>
     <Show when={undo()}><div class="undo" role="status">Card updated <button onClick={() => void undoLast().catch((error) => setError(String(error)))}>Undo</button></div></Show>
     <Show when={local().drafts.length}><button class="draft-alert" onClick={() => setDraftsOpen(!draftsOpen())}>{local().drafts.length} saved conflict drafts</button></Show>
     <Show when={Object.keys(local().editors || {}).length && !editing()}><section class="drafts paper" aria-label="Unsaved editor drafts"><h2>Unsaved editor drafts</h2>
@@ -401,7 +428,7 @@ function App() {
           else setEditing({ card: null, seed: { title, body_md } });
         }}>Copy to editor</button>
         <button onClick={() => void changeLocal((state) => ({ ...state, drafts: state.drafts.filter((d) => d.operation.id !== draft.operation.id) }))}>Discard draft</button></article>}</For><button onClick={() => setDraftsOpen(false)}>Close drafts</button></section></Show>
-    <Show when={editing()}>{(editor) => <Editor card={editor().card} seed={editor().seed} position={editor().position} recovery={editor().recovery} initialPreview={editor().preview} onClose={() => setEditing(null)} onAction={(name, id) => void action(name, id).catch((error) => setError(String(error)))} />}</Show>
+    <Show when={editing()}>{(editor) => <Editor card={editor().card} seed={editor().seed} position={editor().position} recovery={editor().recovery} initialPreview={editor().preview ?? preview()} onPreviewChange={setPreview} onClose={() => setEditing(null)} onAction={(name, id) => void action(name, id).catch((error) => setError(String(error)))} />}</Show>
     <Show when={palette()}><Palette cards={cards()} onClose={() => showPalette(false)} onSelect={(card) => { showPalette(false); setFilter(card.status); setQuery(""); openEditor(card); }} /></Show>
     <Show when={share()}><div class="scrim"><section class="paper sharing" role="dialog" aria-modal="true" aria-label="Share board">
       <div class="card-head"><span>KEY HOLDERS CAN EDIT</span><button onClick={() => { setShare(false); setShareKey(""); }} aria-label="Close sharing">×</button></div>

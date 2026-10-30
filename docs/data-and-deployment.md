@@ -9,6 +9,8 @@
 - **Sequence**: board-wide successful-change sequence. A repeated operation or
   repeated import does not add another change.
 - **Operation**: unique ID, card ID, base revision, action and validated fields.
+- **Event**: committed action, self-reported actor (default `user`), content-free
+  semantic payload and independent monotonic sequence. Imports label actor `import`.
 - **Predecessor**: optional `after` operation ID. Success, same card and exact
   resulting base revision are required before a dependent mutation may apply.
 - **Purge marker**: content-free permanently reserved card ID and last revision.
@@ -16,10 +18,12 @@
 - **Pass**: device-local review ordering. First left appends once, second left
   retains in remainder. It is not a due-date edit or spatial layout.
 
-Worker SQL schema is **2**, recorded in `schema_version`; tables are `settings`,
-`sessions`, `rates`, `items`, `operations`, `changes`, `imports`, `purged`. The
-additive version-1 upgrade creates `purged` and normalizes the version row,
-without rewriting card data, sessions or receipts. IndexedDB
+Worker SQL schema is **3**, recorded in `schema_version`; tables are `settings`,
+`sessions`, `rates`, `items`, `operations`, `changes`, `imports`, `purged`,
+`item_events` and `activity`. The additive version-1 upgrade creates `purged`;
+the version-2 upgrade adds the journal and bounded activity projection, without
+rewriting cards, sessions or receipts. Earlier history is not fabricated.
+IndexedDB
 `fridgie-v1` is version **1**. CLI device and export formats are version **1**.
 Initialization is additive/idempotent. No destructive upgrade or migration of real
 data has been run. Future versions require an explicit tested migration.
@@ -50,6 +54,34 @@ The server rejects descendants of a failed save, even if their predicted base
 happens to equal a later remote revision. This also protects undo operations
 from undoing an action that never committed.
 
+The same successful SQL transaction records one `item_events` row and updates a
+24-entry `activity` projection. Duplicate/rejected operations emit no event;
+each imported card gets a `created` event once, without altering the original
+card fields. Journal sequence is independent of board change sequence, because
+one import is one board change but may create many events.
+Authenticated `GET /api/journal?after=SEQ&limit=N` returns ascending events,
+with a validated nonnegative safe-integer cursor and limit 1–100.
+The payload records changed field names/status/layout, never title/body copies,
+credentials or entire operations. Purge therefore leaves only content-free
+historical identity/action records. Activity retains the latest consecutive
+actor/item/action group and truncates at 24 groups, not 24 raw saves.
+The browser uses this projection in the authenticated snapshot and caches it
+for offline reading; it derives titles from current cards, never purged content.
+Actors are caller-provided labels, not authenticated identities or a promise
+that a live agent is connected.
+Cards also retain their latest mutation's actor label, as native structured
+output does. This optional field is preserved by export/migration; older
+version-1 exports without it still validate without invented historical actors.
+
+CLI watch captures a starting journal cursor before subscribing, then catches up
+after subscription/reconnect. Each read is bounded to 100 events, with catch-up
+bounded by that refresh's latest snapshot sequence. The in-process cursor
+survives transport/runtime disconnects, not termination of the CLI process:
+record the last output `seq` and use `--after` to resume explicitly.
+JSON stdout contains events only. `--snapshots` is an explicit alternative,
+not historical-event compatibility. Logical board backups exclude both journal
+and activity; imported backups start a new deployment's history.
+
 Every editor instance uses a separate owner ID and monotonic typing generation.
 Input is persisted to an owner-bound recovery record immediately, then debounced
 380ms into the outbox. Local enqueue clears only that owner's matching generation.
@@ -58,6 +90,13 @@ validation failure leaves the editor mounted. Reload exposes unsaved records for
 explicit recovery; it never automatically replays another live tab's draft.
 Recovery copies keep the original until explicit discard. Network conflicts keep
 complete rejected operations. Local durability is not a server acknowledgement.
+
+Browser/origin-local `fridgie-view` preferences persist filter, selected identity,
+preview and card-index/activity disclosures. Data is validated/projected on read;
+malformed or unavailable storage falls back without vetoing card persistence.
+Native window bounds and NSH left/right panel geometry are web adaptations,
+not emulated native windows. The existing `fridgie-viewport` camera key remains
+separate from card coordinates and the finite review queue.
 
 ## Logical backups and migration
 
@@ -96,8 +135,9 @@ The migrator opens only the explicitly supplied SQLite file with `readOnly:true`
 supports old Board schema 1 and 2, and refuses newer/unknown versions. Schema 1
 has no `deleted_at`, so it becomes null. Source data is not reparsed through title
 syntax. Exact stored content/status/layout/count/timestamps are preserved. Legacy
-`actor`/transient `peel_amount` and event history are not part of the Fridgie card
-format. The output file must not already exist. It is deterministic; importing
+transient `peel_amount` and event history are not part of the Fridgie card
+format; a valid stored `actor` label is preserved. The output file must not
+already exist. It is deterministic; importing
 repeated migration output does not duplicate cards. Tested only with generated
 synthetic databases, with source hash unchanged. Stop the source application and
 use a consistent backup including its WAL when operating on your own data later.

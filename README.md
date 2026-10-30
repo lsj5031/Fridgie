@@ -48,10 +48,32 @@ Device files contain a credential, cache, durable outbox and conflict drafts,
 mode 0600. Concurrent CLI processes serialize writes with `proper-lockfile`.
 Offline commands save before networking; `sync` retries. A new edit conflict
 returns exit code 2 and retains a draft. `watch` reconnects with five bounded
-delays and catches up the latest snapshot/outbox on open; `watch --json` emits
-versioned snapshots (not a lossless historical event journal). Run it again
-after retry exhaustion or log in after revocation. Do not place credentials or
-backups in Git.
+delays and catches up committed events and the latest device outbox on open.
+`watch --json` emits newline-delimited journal events with `seq`, `short_id`,
+`action`, `actor`, `payload` and `created_at`, never banners or snapshots.
+It starts at the current event sequence; use `--after SEQ` to replay/resume.
+`--snapshots` explicitly selects the older snapshot stream. Run watch again
+after retry exhaustion or log in after revocation. Do not place credentials or backups in Git.
+
+The default command is the open list; `--json` selects structured output.
+Addresses are exact full IDs, case-insensitive short IDs (optional `#`) or
+positive display indexes, in priority/creation order. Exact identities, including
+numeric short IDs and Trash identities, take precedence over indexes. Batches
+resolve and validate against one snapshot before queuing any operations.
+Aliases: `a`, `do`, `ls`, `n`, `p`/`pri`, `dp`, `app`, `prep`, `del`/`rm`.
+Use `--color` on add/new note/move and `--actor` for a self-reported event label,
+not a trusted account or agent identity. CLI title edits preserve omitted tag
+sets/priority, replacing sets explicitly supplied in the new text.
+
+`note ID --edit` launches the executable in `VISUAL`, then `EDITOR`, then `vi`,
+with the current body in a private temporary file. Executable paths are not
+shell-evaluated; use a wrapper executable if arguments are needed. Successful
+empty output intentionally clears the body. Failure, invalid UTF-8 or an
+oversized file leaves the card unchanged and removes the temporary file.
+The device lock is released while editing; concurrent changes become retained
+conflict drafts. Web adaptations remain explicit: no workspace-directory
+discovery, coordinates stay within 8–6000, and purge requires Trash plus
+`--confirm` (also `del ID --purge --confirm`).
 
 ## Use the board
 
@@ -83,6 +105,12 @@ reopens; Backspace trashes; Shift-P previews; 1 returns to the board; 2 edits;
 Shift-F focuses filters; Alt-arrows/HJKL pan; +/- zoom; 0 resets; Shift-0 centers;
 R retries sync. These modifiers are shown in Cards & keyboard actions.
 Cmd/Ctrl-Q remains the browser/OS command. Plain Tab traverses web controls.
+Filter, selected card, preview and panel disclosure preferences persist on this
+browser/origin, separately from card data. Camera persistence remains local.
+Activity shows the newest 24 committed actor/item/action groups; consecutive
+matching saves coalesce without evicting unrelated entries. Selecting an entry
+opens its current card without changing status. Counts exclude Trash and tag
+counts include only open work. No live-agent connectivity is inferred.
 
 Trash offers a two-step **Delete forever** confirmation. CLI equivalent:
 `fridgie purge ID --confirm`. Permanent purge removes active board content and
@@ -109,6 +137,8 @@ npm run test:editor
 npm run test:parity
 npm run test:tls-qr
 npm run test:origins
+npm run test:cli
+npm run test:views
 ```
 
 All test databases are freshly generated under ignored `.fixtures/` or the

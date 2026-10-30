@@ -94,13 +94,13 @@ try {
   assert.equal(note.body_md, body);
   const replacement = "**Replacement**\n\nNo accidental trimming.\n";
   await cli(args("note", note.id, "--stdin"), replacement);
-  assert.equal(JSON.parse(await cli(args("show", note.id))).body_md, replacement);
+  assert.equal(JSON.parse(await cli(args("show", note.id, "--json"))).body_md, replacement);
   const invalid = command(args("note", note.id, "--body", "not accepted", "--stdin"), "not accepted either");
   assert.equal((await invalid.exited)[0], 1);
   assert.match(invalid.err(), /Choose --body or --stdin/);
-  assert.equal(JSON.parse(await cli(args("show", note.id))).body_md, replacement);
+  assert.equal(JSON.parse(await cli(args("show", note.id, "--json"))).body_md, replacement);
   pass("Separate CLI processes preserve exact multiline UTF-8 stdin on create/update; conflicting input flags reject without mutation");
-  watcher = command(args("watch", "--json"));
+  watcher = command(args("watch", "--json", "--snapshots"));
   await waitFor(() => watcher.out().split("\n").some((line) => line.startsWith("{")));
   await cli(args("add", "Live CLI write while watching"));
   await waitFor(() => watcher.out().includes("Live CLI write while watching"));
@@ -132,7 +132,7 @@ try {
   assert.ok(!local.snapshot.items.some((item) => item.id === purgeCard.id));
   assert.ok(local.snapshot.purged.some((item) => item.id === purgeCard.id));
   pass("CLI permanent purge requires explicit confirmation, removes cached content and retains content-free marker");
-  watcher = command(args("watch", "--json"));
+  watcher = command(args("watch", "--json", "--snapshots"));
   await waitFor(() => watcher.out().split("\n").some((line) => line.startsWith("{")));
   assert.equal(await page.evaluate(async () => (await fetch("/api/rotate", { method: "POST" })).status), 200);
   assert.equal((await watcher.exited)[0], 1);

@@ -3,6 +3,7 @@ import { mkdir, writeFile, readFile, copyFile } from "node:fs/promises";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import { get as httpsGet } from "node:https";
+import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,6 +28,12 @@ export async function localRuntime(label, port = 18787, options = {}) {
   const ca = tls ? await readFile(tls.cert) : undefined;
   let child;
   async function start() {
+    // Never mistake a different writer's authenticated fixture for our own.
+    await new Promise((resolve, reject) => {
+      const probe = createServer();
+      probe.once("error", reject);
+      probe.listen(port, "127.0.0.1", () => probe.close(resolve));
+    });
     const args = ["dev", "--config", path.join(project, "wrangler.json"), "--ip", "127.0.0.1", "--port", String(port), "--local", "--persist-to", path.join(project, "state"), "--log-level", "warn"];
     if (tls) args.push("--local-protocol", "https", "--https-key-path", tls.key, "--https-cert-path", tls.cert);
     console.log(JSON.stringify({ runtime: "official-wrangler-local", args, syntheticState: project }));

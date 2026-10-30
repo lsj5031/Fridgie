@@ -1,0 +1,50 @@
+[
+  {
+    "item_id": "f6076a90-8548-456b-85a7-d73a2bb2e9b8",
+    "short_id": "sx66",
+    "action": "created",
+    "actor": "agent",
+    "payload": {
+      "kind": "todo",
+      "status": "open"
+    },
+    "created_at": "2026-10-30T21:58:49.713Z",
+    "seq": 24
+  },
+  {
+    "item_id": "f6076a90-8548-456b-85a7-d73a2bb2e9b8",
+    "short_id": "sx66",
+    "action": "updated",
+    "actor": "user",
+    "payload": {
+      "fields": [
+        "title",
+        "body_md"
+      ]
+    },
+    "created_at": "2026-10-30T21:58:49.798Z",
+    "seq": 25
+  },
+  {
+    "item_id": "f6076a90-8548-456b-85a7-d73a2bb2e9b8",
+    "short_id": "sx66",
+    "action": "completed",
+    "actor": "agent",
+    "payload": {
+      "status": "done"
+    },
+    "created_at": "2026-10-30T21:58:49.881Z",
+    "seq": 26
+  },
+  {
+    "item_id": "f6076a90-8548-456b-85a7-d73a2bb2e9b8",
+    "short_id": "sx66",
+    "action": "updated",
+    "actor": "user",
+    "payload": {
+      "status": "open"
+    },
+    "created_at": "2026-10-30T21:58:51.015Z",
+    "seq": 27
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "revisions": [
+    4,
+    5,
+    6,
+    6
+  ],
+  "reconnectMessages": [
+    "Watching board. Ctrl-C to stop.",
+    "Disconnected. Reconnecting in 1000ms.",
+    "Watching board. Ctrl-C to stop."
+  ]
+}

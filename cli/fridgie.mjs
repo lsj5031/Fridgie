@@ -1,14 +1,19 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir, chmod, rename } from "node:fs/promises";
+import { readFile, writeFile, mkdir, chmod, rename, mkdtemp, rm, stat } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { TextDecoder } from "node:util";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import lockfile from "proper-lockfile";
-import { applyOperation, titleSyntax, matchesCard, parseOperation, parseExport } from "../shared/model.ts";
+import { applyOperation, parseTitle, titleSyntax, matchesCard, parseOperation, parseExport, displayOrder, resolveCard } from "../shared/model.ts";
 
 const args = process.argv.slice(2);
-const command = args.shift() || "help";
+const requested = args[0] === "--help" ? (args.shift(), "help") : args[0]?.startsWith("--") ? "list" : args.shift() || "list";
+let command = ({ a: "add", do: "done", ls: "list", n: "note", p: "priority", pri: "priority", dp: "depri",
+  app: "append", prep: "prepend", rm: "trash", del: "trash", "--help": "help" })[requested] || requested;
 function option(name, fallback) {
   const i = args.indexOf(`--${name}`);
   if (i < 0) return fallback;
@@ -73,7 +78,10 @@ async function sync(device) {
 }
 async function watch() {
   const { default: WebSocket } = await import("ws");
-  const json = flag("json");
+  const json = flag("json"), snapshots = flag("snapshots");
+  const from = option("after");
+  if (from !== undefined && (!/^\d+$/.test(from) || !Number.isSafeInteger(Number(from)))) throw new Error("Invalid event cursor");
+  let cursor = from === undefined ? undefined : Number(from);
   let socket, timer, stopped = false, retries = 0, work = Promise.resolve();
   let finish;
   const done = new Promise((resolve) => { finish = resolve; });
@@ -91,7 +99,21 @@ async function watch() {
         // Never reuse the startup device object over another process's writes.
         const latest = JSON.parse(await readFile(devicePath, "utf8"));
         await sync(latest);
-        console.log(json ? JSON.stringify({ type: "snapshot", ...latest.snapshot }) : `Revision ${latest.snapshot.seq}`);
+        if (snapshots) console.log(json ? JSON.stringify({ type: "snapshot", ...latest.snapshot }) : `Revision ${latest.snapshot.seq}`);
+        else {
+          while (!stopped && cursor < latest.snapshot.eventSeq) {
+            const response = await fetch(`${latest.url}/api/journal?after=${cursor}&limit=100`, {
+              headers: { Authorization: `Bearer ${latest.token}` }, signal: AbortSignal.timeout(5000),
+            });
+            if (!response.ok) throw new Error("Journal unavailable");
+            const { events } = await response.json();
+            for (const event of events) {
+              console.log(json ? JSON.stringify(event) : `${event.created_at} [${event.actor}] ${event.action} #${event.short_id}`);
+              cursor = event.seq;
+            }
+            if (events.length < 100) break;
+          }
+        }
       } finally { await release(); }
     }).catch(() => report("Sync failed; local changes retained. Run fridgie sync to retry."));
   }
@@ -99,6 +121,12 @@ async function watch() {
     try {
       const latest = JSON.parse(await readFile(devicePath, "utf8"));
       if (stopped) return;
+      if (cursor === undefined && !snapshots) {
+        const response = await fetch(`${latest.url}/api/board`, { headers: { Authorization: `Bearer ${latest.token}` }, signal: AbortSignal.timeout(5000) });
+        if ([401, 403].includes(response.status)) { report("Watch authorization expired. Log in again; local changes retained."); process.exitCode = 1; stop(); return; }
+        if (!response.ok) throw new Error("Board unavailable");
+        cursor = (await response.json()).eventSeq;
+      }
       socket = new WebSocket(`${latest.url.replace(/^http/, "ws")}/api/events`, { headers: { Authorization: `Bearer ${latest.token}` } });
       socket.on("open", () => {
         retries = 0;
@@ -149,17 +177,18 @@ async function run() {
   if (command === "help") {
     console.log(`fridgie init --dir PATH
 fridgie login --url URL --key-file FILE [--device FILE]
-fridgie add TITLE [--body TEXT] [--device FILE]
-fridgie list [--status open|done|archived|trash|all] [--search TEXT]
+fridgie add|a TITLE [--body TEXT] [--color COLOR] [--actor NAME] [--json]
+fridgie list|ls [TERMS] [--all] [--notes] [--json] [--status open|done|archived|trash|all]
 fridgie edit ID TITLE [--body TEXT]
-fridgie note TITLE_OR_ID [--body TEXT|--stdin]
-fridgie show ID [--markdown]
-fridgie priority ID A|none
-fridgie append|prepend|replace ID TEXT
-fridgie done|reopen|archive|trash|restore ID
+fridgie note|n TITLE_OR_ID --body TEXT|--stdin|--edit
+fridgie show ID [--markdown|--json]
+fridgie priority|p ID A|none; depri|dp IDS...
+fridgie append|app|prepend|prep|replace ID TEXT
+fridgie done|do|reopen|trash|del|rm|restore IDS... [--actor NAME]
+fridgie archive [ID]
 fridgie purge ID --confirm
-fridgie move ID X Y
-fridgie sync|drafts|watch [--json]
+fridgie move ID --x X --y Y [--color COLOR] (or ID X Y)
+fridgie sync|drafts|watch [--json] [--after SEQ] [--snapshots]
 fridgie export --file FILE
 fridgie import --file FILE
 fridgie migrate-board --sqlite FILE --file EXPORT_FILE
@@ -226,7 +255,7 @@ Keys are read from explicit files, never command arguments or printed.`);
     console.log("Device authenticated. Credential saved with mode 0600.");
     return;
   }
-  const device = JSON.parse(await readFile(devicePath, "utf8"));
+  let device = JSON.parse(await readFile(devicePath, "utf8"));
   if (command === "import") {
     const file = option("file");
     if (!file) throw new Error("--file required");
@@ -254,72 +283,140 @@ Keys are read from explicit files, never command arguments or printed.`);
       console.log("Board exported.");
       return;
     }
-    const status = option("status", "open"), search = option("search", "").toLowerCase();
+    const all = flag("all"), json = flag("json");
+    const status = option("status", all ? "all" : "open"), search = option("search", "").toLowerCase();
     const project = option("project"), context = option("context"), notes = flag("notes");
-    const items = view(device).filter((card) => (status === "trash" ? card.deleted_at : !card.deleted_at && (status === "all" || card.status === status)) &&
-      matchesCard(card, search) &&
-      (!project || card.projects.includes(project)) && (!context || card.contexts.includes(context)) && (!notes || card.kind === "note"));
-    console.log(JSON.stringify(items, null, 2));
+    if (!["open", "done", "archived", "trash", "all"].includes(status)) throw new Error("Invalid status");
+    if (args.some((arg) => arg.startsWith("--"))) throw new Error("Unknown list option");
+    // Parse options before collecting positional search terms.
+    const terms = args.filter((arg) => !arg.startsWith("--")).join(" ");
+    const open = displayOrder(view(device).filter((card) => !card.deleted_at && card.status === "open"));
+    const items = displayOrder(view(device).filter((card) => (status === "trash" ? card.deleted_at : !card.deleted_at && (status === "all" || card.status === status)) &&
+      matchesCard(card, [search, terms].filter(Boolean).join(" ")) &&
+      (!project || card.projects.includes(project)) && (!context || card.contexts.includes(context)) && (!notes || card.kind === "note" || Boolean(card.body_md.trim()))))
+      .map((card) => ({ ...card, display_index: open.findIndex((item) => item.id === card.id) + 1 || null }));
+    if (json) console.log(JSON.stringify(items, null, 2));
+    else for (const card of items) console.log(`${card.status === "open" ? "" : card.status === "archived" ? "x (archived) " : "x "}${card.display_index === null ? "--" : String(card.display_index).padStart(2, "0")} ${card.priority ? `(${card.priority})` : "   "} [${card.short_id}] ${card.title}${card.projects.map((tag) => ` +${tag}`).join("")}${card.contexts.map((tag) => ` @${tag}`).join("")}`);
     return;
   }
   let body = option("body");
   if (flag("stdin")) {
     if (body !== undefined) throw new Error("Choose --body or --stdin");
     const chunks = [];
-    for await (const chunk of process.stdin) chunks.push(chunk);
-    body = Buffer.concat(chunks).toString("utf8");
+    let size = 0;
+    for await (const chunk of process.stdin) {
+      size += chunk.length;
+      if (size > 100000) throw new Error("Stdin body exceeds 100000 bytes; card unchanged");
+      chunks.push(chunk);
+    }
+    body = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
   }
-  const opId = option("op-id", randomUUID());
+  const opId = option("op-id", randomUUID()), actor = option("actor", "user"), color = option("color"), json = flag("json"), edit = flag("edit");
+  const x = option("x"), y = option("y"), confirm = flag("confirm");
+  if (command === "trash" && flag("purge")) command = "purge";
+  const markdown = flag("markdown");
+  if (args.some((arg) => arg.startsWith("--"))) throw new Error("Unknown option");
+  try { await sync(device); }
+  catch { console.error("Offline or unauthorized: using saved local data; outbox retained."); }
   const items = view(device);
   const identifier = args[0];
-  const matches = items.filter((item) => item.id === identifier || item.short_id === identifier);
-  const current = matches.length === 1 ? matches[0] : undefined;
+  const current = command !== "add" && identifier ? resolveCard(items, identifier, ["restore", "purge"].includes(command), command !== "restore") : undefined;
   if (command === "show") {
     if (!current) throw new Error("Card ID missing or ambiguous");
-    console.log(flag("markdown") ? `---\nid: ${current.short_id}\nkind: ${current.kind}\nstatus: ${current.status}\n---\n\n# ${current.title}\n\n${current.body_md}` : JSON.stringify(current, null, 2));
+    if (markdown && json) throw new Error("Choose --json or --markdown");
+    if (json) console.log(JSON.stringify(current, null, 2));
+    else if (markdown) process.stdout.write([
+      "---", `id: ${current.short_id}`, `kind: ${current.kind}`, `status: ${current.status}`,
+      ...(current.priority ? [`priority: ${current.priority}`] : []),
+      ...(current.projects.length ? [`projects: ${current.projects.join(", ")}`] : []),
+      ...(current.contexts.length ? [`contexts: ${current.contexts.join(", ")}`] : []),
+      `color: ${current.color}`, `created: ${current.created_at}`, `updated: ${current.updated_at}`,
+      "---", "", `# ${current.title}`, "", current.body_md,
+    ].join("\n") + (current.body_md.endsWith("\n") ? "" : "\n"));
+    else console.log([
+      `${current.title}${current.status === "open" ? "" : " [done]"}`,
+      `id ${current.id} | alias #${current.short_id} | index ${displayOrder(items.filter((item) => !item.deleted_at && item.status === "open")).findIndex((item) => item.id === current.id) + 1 || "-"}`,
+      ...(current.priority ? [`priority (${current.priority})`] : []),
+      ...(current.projects.length ? [`projects +${current.projects.join(" +")}`] : []),
+      ...(current.contexts.length ? [`contexts @${current.contexts.join(" @")}`] : []),
+      `created ${current.created_at} | updated ${current.updated_at}`,
+      ...(Object.keys(current.metadata).length ? [`tags ${Object.entries(current.metadata).map(([key, value]) => `${key}:${value}`).join(" ")}`] : []),
+      ...(current.body_md ? ["", current.body_md.trimEnd()] : []),
+    ].join("\n"));
     return;
   }
-  if (command === "archive" && !identifier) {
-    device.outbox.push(...items.filter((item) => item.status === "done" && !item.deleted_at).map((item) => ({
-      id: randomUUID(), cardId: item.id, base: item.rev, type: "status", value: { status: "archived" },
-    })));
-    await saveDevice(device);
-    try { await sync(device); console.log("Completed cards archived."); }
-    catch { console.error("Archive operations saved locally; run sync to retry."); }
+  if (command === "note") {
+    if (!identifier) throw new Error("Which note? Pass an identity or title");
+    if (Number(body !== undefined) + Number(edit) !== 1) throw new Error("Pass exactly one of --body, --stdin or --edit");
+    if (edit) {
+      // External editors do not own the shared device file while a person types.
+      await release?.(); release = undefined;
+      body = await editInEditor(current?.body_md || "");
+      release = await acquireDevice();
+      device = JSON.parse(await readFile(devicePath, "utf8"));
+    }
+  } else if (edit) throw new Error("--edit is only supported for note");
+  if (["done", "reopen", "depri", "trash", "restore", "purge"].includes(command) || command === "archive" && !identifier) {
+    if (command === "purge" && !confirm) throw new Error("Permanent deletion requires --confirm; trash the card first");
+    const batch = command === "archive" ? items.filter((item) => item.status === "done" && !item.deleted_at) :
+      [...new Map(args.map((token) => {
+        const item = resolveCard(items, token, ["restore", "purge"].includes(command), command !== "restore");
+        if (!item) throw new Error(`No card matches ${token}`);
+        return [item.id, item];
+      })).values()];
+    if (command !== "archive" && !batch.length) throw new Error("Which item? Pass an identity or display index");
+    const operations = batch.map((item) => {
+      const type = ({ done: "status", reopen: "status", archive: "status", depri: "edit", trash: "delete", restore: "restore", purge: "purge" })[command];
+      const value = type === "status" ? { status: ({ done: "done", reopen: "open", archive: "archived" })[command] } :
+        command === "depri" ? { title: titleSyntax({ ...item, priority: null }) } : {};
+      const after = device.outbox.findLast((entry) => entry.cardId === item.id)?.id;
+      const operation = parseOperation({ id: batch.length === 1 ? opId : randomUUID(), cardId: item.id, base: item.rev, type, value, actor, ...(after ? { after } : {}) });
+      const result = applyOperation(item, operation, new Date().toISOString(), items.length);
+      if (!result.ok) throw new Error(result.error);
+      return operation;
+    });
+    device.outbox.push(...operations); // Whole batch resolves and validates before any local mutation.
+    await finishMutation(device, operations.map((op) => op.cardId), json);
     return;
   }
   let type, cardId, base, value;
   if (command === "add" || command === "note" && !current) {
-    type = "create"; cardId = randomUUID(); base = 0; value = { title: args.join(" "), body_md: body || "", kind: command === "note" ? "note" : "todo" };
+    type = "create"; cardId = randomUUID(); base = 0; value = { title: args.join(" "), body_md: body || "", kind: command === "note" ? "note" : "todo", ...(color ? { color } : {}) };
   } else {
     if (!current) throw new Error("Card ID missing or ambiguous");
     cardId = current.id; base = current.rev;
     if (command === "edit") { type = "edit"; value = { title: args.slice(1).join(" "), ...(body !== undefined ? { body_md: body } : {}) }; }
-    else if (command === "note") { type = "edit"; value = { title: titleSyntax(current), body_md: body ?? current.body_md, kind: "note" }; }
+    else if (command === "note") { type = "edit"; value = { title: titleSyntax(current), body_md: body }; }
     else if (command === "priority") {
-      const priority = args[1] === "none" ? null : args[1];
+      const priority = args[1] === "none" ? null : args[1]?.trim().toUpperCase();
       if (priority !== null && !/^[A-Z]$/.test(priority || "")) throw new Error("Priority must be A-Z or none");
       type = "edit"; value = { title: titleSyntax({ ...current, priority }) };
     }
     else if (["append", "prepend", "replace"].includes(command)) {
       const text = args.slice(1).join(" ");
-      const title = command === "replace" ? text : titleSyntax({ ...current, title: command === "append" ? `${current.title} ${text}` : `${text} ${current.title}` });
-      type = "edit"; value = { title };
+      const raw = command === "replace" ? text : command === "append" ? `${current.title} ${text}` : `${text} ${current.title}`;
+      const parsed = parseTitle(raw);
+      // Native CLI set_title replaces only explicitly provided tag sets. Its
+      // editor uses authoritative sets instead; do not conflate the two paths.
+      type = "edit"; value = { title: titleSyntax({ ...current, ...parsed,
+        priority: parsed.priority || current.priority,
+        projects: parsed.projects.length ? parsed.projects : current.projects,
+        contexts: parsed.contexts.length ? parsed.contexts : current.contexts,
+      }) };
     }
-    else if (command === "move") { type = "move"; value = { pos_x: Number(args[1]), pos_y: Number(args[2]) }; }
-    else if (command === "purge") {
-      if (!flag("confirm")) throw new Error("Permanent deletion requires --confirm; trash the card first");
-      type = "purge"; value = {};
-    }
-    else if (["trash", "restore"].includes(command)) { type = command === "trash" ? "delete" : "restore"; value = {}; }
-    else if (["done", "reopen", "archive"].includes(command)) { type = "status"; value = { status: { done: "done", reopen: "open", archive: "archived" }[command] }; }
+    else if (command === "move") { type = "move"; value = { pos_x: Number(x ?? args[1]), pos_y: Number(y ?? args[2]), ...(color ? { color } : {}) }; }
+    else if (command === "archive") { type = "status"; value = { status: "archived" }; }
     else throw new Error("Unknown command. Run fridgie help.");
   }
   const after = device.outbox.findLast((entry) => entry.cardId === cardId)?.id;
-  const operation = parseOperation({ id: opId, cardId, base, type, value, ...(after ? { after } : {}) });
+  const operation = parseOperation({ id: opId, cardId, base, type, value, actor, ...(after ? { after } : {}) });
+  if (Buffer.byteLength(JSON.stringify(operation)) > 150000) throw new Error("Operation exceeds request limit; card unchanged");
   const result = applyOperation(current, operation, new Date().toISOString(), items.length);
   if (!result.ok) throw new Error(result.error);
   device.outbox.push(operation);
+  await finishMutation(device, [cardId], json);
+}
+async function finishMutation(device, cardIds, json) {
   await saveDevice(device); // durable before network; explicit sync retries it.
   const draftsBefore = device.drafts.length;
   try {
@@ -327,9 +424,44 @@ Keys are read from explicit files, never command arguments or printed.`);
     if (device.drafts.length > draftsBefore) {
       console.error("Conflict retained as a draft; server card was not overwritten. Run fridgie drafts.");
       process.exitCode = 2;
-    } else console.log(`Saved card ${cardId}.`);
+    } else if (json) printCards();
+    else console.log(`Saved ${cardIds.length} card(s).`);
   }
-  catch { console.error(`Saved locally: ${cardId}. Run fridgie sync to retry.`); }
+  catch { console.error("Saved locally. Run fridgie sync to retry."); if (json) printCards(); }
+  function printCards() {
+    const items = view(device);
+    const cards = cardIds.map((id) => items.find((card) => card.id === id) || { purged: id });
+    console.log(JSON.stringify(cardIds.length === 1 ? cards[0] : cards, null, 2));
+  }
+}
+async function editInEditor(initial) {
+  const directory = await mkdtemp(path.join(tmpdir(), "fridgie-note-"));
+  const file = path.join(directory, "note.md");
+  try {
+    await chmod(directory, 0o700);
+    await writeFile(file, initial, { mode: 0o600, flag: "wx" });
+    // Treat VISUAL/EDITOR as one executable, never shell-evaluate configuration.
+    const child = spawn(process.env.VISUAL || process.env.EDITOR || "vi", [file], { stdio: ["inherit", "inherit", "inherit"] });
+    let canceled, timer;
+    function interrupt(signal) {
+      canceled = signal;
+      child.kill(signal);
+      timer ||= setTimeout(() => child.kill("SIGKILL"), 1000);
+    }
+    const onInt = () => interrupt("SIGINT"), onTerm = () => interrupt("SIGTERM");
+    process.on("SIGINT", onInt);
+    process.on("SIGTERM", onTerm);
+    try {
+      const [code, signal] = await once(child, "exit");
+      if (canceled || code !== 0) throw new Error(`Editor canceled or failed (${canceled || signal || code}); card unchanged`);
+    } finally {
+      clearTimeout(timer);
+      process.off("SIGINT", onInt);
+      process.off("SIGTERM", onTerm);
+    }
+    if ((await stat(file)).size > 100000) throw new Error("Editor body exceeds 100000 bytes; card unchanged");
+    return new TextDecoder("utf-8", { fatal: true }).decode(await readFile(file));
+  } finally { await rm(directory, { recursive: true, force: true }); }
 }
 let release;
 try {

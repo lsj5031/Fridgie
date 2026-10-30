@@ -142,6 +142,8 @@ export async function synchronize(reset = false): Promise<void> {
 function mergeSnapshot(local: Snapshot, remote: Snapshot): Snapshot {
   const purged = new Map([...(local.purged || []), ...(remote.purged || [])].map((entry) => [entry.id, entry]));
   return { schema: 1, seq: Math.max(local.seq, remote.seq), purged: [...purged.values()],
+    eventSeq: Math.max(local.eventSeq || 0, remote.eventSeq || 0),
+    activity: (remote.eventSeq ?? -1) >= (local.eventSeq ?? 0) ? remote.activity || local.activity : local.activity,
     items: mergeItems(local.items, remote.items).filter((item) => !purged.has(item.id)) };
 }
 function schedule() {

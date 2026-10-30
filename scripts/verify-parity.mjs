@@ -46,7 +46,7 @@ try {
   await runtime.start();
   assert.deepEqual(await board(), beforeUpgrade);
   assert.equal((await send(creates.alpha)).status, 200);
-  pass("Actual persisted schema-1 fixture upgrades additively to schema 2 with exact cards, sessions and dedup receipts retained");
+  pass("Actual persisted schema-1 fixture upgrades additively to schema 3 with exact cards, sessions and dedup receipts retained");
   page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${runtime.base}/#key=${runtime.key}`).catch(() => { throw new Error("Local navigation failed"); });
@@ -161,7 +161,7 @@ try {
       const receipts = db.prepare("SELECT payload,response FROM operations").all();
       assert.ok(!JSON.stringify(receipts).includes("Purge this exact private test body."));
       assert.equal(db.prepare("SELECT COUNT(*) AS n FROM items WHERE id='beta'").get().n, 0);
-      assert.equal(db.prepare("SELECT version FROM schema_version").get().version, 2);
+      assert.equal(db.prepare("SELECT version FROM schema_version").get().version, 3);
       checked = true;
     } finally { db.close(); }
   }

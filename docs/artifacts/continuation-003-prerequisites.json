@@ -1,0 +1,31 @@
+{
+  "date": "2026-10-30",
+  "mutation": {
+    "result": "not_run",
+    "tool": "No mutator connector/tool exposed in this session",
+    "commands": ["command -v mutator", "command -v stryker"],
+    "observed": "Neither executable found on PATH",
+    "installation": "Not attempted; public internet unavailable"
+  },
+  "android": {
+    "result": "not_run",
+    "command": "/opt/homebrew/bin/adb devices",
+    "observed": "List of devices attached, no entries",
+    "claim": "No physical-device touch or installation evidence"
+  },
+  "ios": {
+    "result": "not_run",
+    "commands": [
+      "xcrun devicectl list devices",
+      "/usr/bin/xcrun devicectl list devices --timeout 5",
+      "xcode-select -p"
+    ],
+    "observed": "Enumeration attempts timed out at 20 and 12 seconds respectively; Xcode developer directory exists",
+    "claim": "No accessible iOS device session established, not a claim that no device exists"
+  },
+  "runtimeFixture": {
+    "result": "previously accepted, not rerun",
+    "evidence": "runtime-comparison.md",
+    "claim": "Bounded celld/Wrangler comparison, not cloud or production certification"
+  }
+}

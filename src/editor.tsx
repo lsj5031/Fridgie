@@ -9,6 +9,7 @@ export const safeMarkdown = (text: string) => DOMPurify.sanitize(marked.parse(te
 export function Editor(props: {
   card: Card | null; seed?: { title: string; body_md: string }; position?: { x: number; y: number };
   recovery?: EditorDraft; initialPreview?: boolean; onClose: () => void; onAction: (action: string, cardId: string) => void;
+  onPreviewChange?: (value: boolean) => void;
 }) {
   const initial = untrack(() => props.card), recovered = untrack(() => props.recovery);
   const owner = crypto.randomUUID(), cardId = recovered?.cardId || initial?.id || crypto.randomUUID();
@@ -25,6 +26,11 @@ export function Editor(props: {
   const [message, setMessage] = createSignal("");
   const [error, setError] = createSignal("");
   const [closing, setClosing] = createSignal(false);
+  function togglePreview() {
+    const next = !preview();
+    setPreview(next);
+    props.onPreviewChange?.(next);
+  }
   let titleField!: HTMLTextAreaElement;
   const value = () => ({
     title: title(), body_md: body(), color: color(), kind: kind(),
@@ -109,7 +115,7 @@ export function Editor(props: {
       if (action) {
         event.preventDefault();
         event.stopPropagation();
-        if (action === "preview") setPreview(!preview());
+        if (action === "preview") togglePreview();
         else void navigate(action);
       }
       if (event.key === "Tab") {
@@ -123,7 +129,7 @@ export function Editor(props: {
         <label>Title<textarea ref={(el) => { titleField = el; }} name="title" rows="2" value={title()} onInput={(event) => { setTitle(event.currentTarget.value); changed({ title: event.currentTarget.value }); }} required maxlength="2000" placeholder="(A) Get milk +home @shops" /></label>
         <div class="editor-options"><label>Paper<select value={color()} onChange={(event) => { setColor(event.currentTarget.value as Card["color"]); changed({ color: event.currentTarget.value }); }}><For each={colors}>{(stock) => <option value={stock}>{stock}</option>}</For></select></label>
           <label>Kind<select value={kind()} onChange={(event) => { setKind(event.currentTarget.value as Card["kind"]); changed({ kind: event.currentTarget.value }); }}><option value="todo">Task</option><option value="note">Note</option></select></label>
-          <button type="button" aria-pressed={preview() ? "true" : "false"} onClick={() => setPreview(!preview())}>Preview</button></div>
+          <button type="button" aria-pressed={preview() ? "true" : "false"} onClick={togglePreview}>Preview</button></div>
         <Show when={!preview()} fallback={<div class="markdown preview" innerHTML={safeMarkdown(body())} />}>
           <label>Notes<textarea name="body" value={body()} onInput={(event) => { setBody(event.currentTarget.value); changed({ body_md: event.currentTarget.value }); }} placeholder="Markdown is welcome." /></label>
         </Show>

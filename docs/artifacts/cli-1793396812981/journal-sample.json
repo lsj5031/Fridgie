@@ -1,0 +1,50 @@
+[
+  {
+    "item_id": "46fee1f6-a44c-4c42-a465-04b6d08ba3b7",
+    "short_id": "254u",
+    "action": "created",
+    "actor": "agent",
+    "payload": {
+      "kind": "todo",
+      "status": "open"
+    },
+    "created_at": "2026-10-30T21:46:56.823Z",
+    "seq": 22
+  },
+  {
+    "item_id": "46fee1f6-a44c-4c42-a465-04b6d08ba3b7",
+    "short_id": "254u",
+    "action": "updated",
+    "actor": "user",
+    "payload": {
+      "fields": [
+        "title",
+        "body_md"
+      ]
+    },
+    "created_at": "2026-10-30T21:46:56.902Z",
+    "seq": 23
+  },
+  {
+    "item_id": "46fee1f6-a44c-4c42-a465-04b6d08ba3b7",
+    "short_id": "254u",
+    "action": "completed",
+    "actor": "agent",
+    "payload": {
+      "status": "done"
+    },
+    "created_at": "2026-10-30T21:46:56.980Z",
+    "seq": 24
+  },
+  {
+    "item_id": "46fee1f6-a44c-4c42-a465-04b6d08ba3b7",
+    "short_id": "254u",
+    "action": "updated",
+    "actor": "user",
+    "payload": {
+      "status": "open"
+    },
+    "created_at": "2026-10-30T21:46:58.125Z",
+    "seq": 25
+  }
+]

@@ -57,3 +57,27 @@ Also opened `origins-1793395700592/kitchen.png` and `garden.png`: distinct
 rendered brands and isolated one-card contents at 390×844, intact paper card
 geometry and reachable Later/Edit/Done controls. First-visit offline reload on
 each origin is asserted independently of these online screenshots.
+
+## Continuation 003
+
+Opened actual PNGs from `views-1793397158762` and final
+`views-1793397525023` at full quality:
+
+- `desktop-activity.png`: original free paper board and selection outline remain
+  intact. Pending/Done/Notes/tag counts agree with the visible filter. The
+  separate actor/action feed is readable without covering the card-index controls
+  at 1440×1000; agent labels are distinguished without implying live connectivity.
+- `mobile-counts.png`: all six destinations/counts fit at 390px without horizontal
+  overflow. Readable paper stack, actual underlying edges and Later/Edit/Done
+  controls remain intact; activity is a disclosure below the review, not an
+  overlay replacing the card.
+- `mobile-activity.png`: newest-first purge/delete/create records remain bounded
+  in a scrollable panel. A purged item's title is replaced by Removed card rather
+  than copied into retained event content.
+
+Also opened `views-1793396933051/failure.png`: the board correctly showed
+PROJECT:HOME while the tag select incorrectly showed its placeholder. This
+genuine rendered mismatch drove the selected-option binding fix.
+
+Local installed Chrome on Mac, synthetic mouse/keyboard input, real WebGL,
+service worker, IndexedDB and SQLite. No native-device/install/touch claim.

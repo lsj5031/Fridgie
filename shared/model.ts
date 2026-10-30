@@ -9,17 +9,23 @@ export interface Card {
   color: Color; pos_x: number; pos_y: number; rot_deg: number; z_index: number;
   created_at: string; updated_at: string; completed_at: string | null;
   deleted_at: string | null; rev: number;
+  actor?: string;
 }
 export interface Operation {
   id: string; cardId: string; base: number;
-  after?: string;
+  after?: string; actor?: string;
   type: "create" | "edit" | "status" | "move" | "delete" | "restore" | "purge";
   value: Record<string, unknown>;
 }
 export interface Purged { id: string; rev: number }
-export interface Snapshot { schema: 1; seq: number; items: Card[]; purged?: Purged[] }
+export interface ItemEvent {
+  seq: number; item_id: string; short_id: string; action: string; actor: string;
+  payload: Record<string, unknown>; created_at: string;
+}
+export interface Snapshot { schema: 1; seq: number; items: Card[]; purged?: Purged[]; eventSeq?: number; activity?: ItemEvent[] }
 export interface Outcome { ok: boolean; item?: Card; purged?: Purged; error?: string; draft?: Operation }
 export interface BoardExport { schema: 1; items: Card[] }
+const actorPattern = /^[^\x00-\x1f\x7f]{1,64}$/;
 
 export function parseExport(value: unknown): BoardExport {
   if (!value || typeof value !== "object") throw new Error("Invalid export");
@@ -37,6 +43,7 @@ export function parseExport(value: unknown): BoardExport {
         !colors.includes(card.color as Color) || !Number.isSafeInteger(card.rev) || Number(card.rev) < 1 ||
         !(card.priority === null || typeof card.priority === "string" && /^[A-Z]$/.test(card.priority))) throw new Error("Invalid card fields");
     for (const key of ["title", "body_md"]) if (typeof card[key] !== "string" || card[key].length > (key === "title" ? 2000 : 100000)) throw new Error("Invalid text");
+    if (card.actor !== undefined && (typeof card.actor !== "string" || !actorPattern.test(card.actor) || !card.actor.trim())) throw new Error("Invalid actor");
     for (const key of ["projects", "contexts"]) if (!Array.isArray(card[key]) || card[key].some((v: unknown) => typeof v !== "string")) throw new Error("Invalid tags");
     if (!card.metadata || typeof card.metadata !== "object" || Array.isArray(card.metadata) ||
         Object.values(card.metadata).some((v) => typeof v !== "string")) throw new Error("Invalid metadata");
@@ -56,6 +63,7 @@ export function parseExport(value: unknown): BoardExport {
       rot_deg: card.rot_deg as number, z_index: card.z_index as number, rev: card.rev as number,
       created_at: card.created_at as string, updated_at: card.updated_at as string,
       completed_at: card.completed_at as string | null, deleted_at: card.deleted_at as string | null,
+      ...(typeof card.actor === "string" ? { actor: card.actor } : {}),
     });
   }
   return { schema: 1, items: items.sort((a, b) => a.id.localeCompare(b.id)) };
@@ -125,11 +133,12 @@ export function parseOperation(value: unknown): Operation {
       !["create", "edit", "status", "move", "delete", "restore", "purge"].includes(String(op.type)) ||
       !op.value || typeof op.value !== "object" || Array.isArray(op.value)) throw new Error("Invalid operation");
   if (op.after !== undefined && (typeof op.after !== "string" || !identifier.test(op.after) || op.after === op.id)) throw new Error("Invalid predecessor");
+  if (op.actor !== undefined && (typeof op.actor !== "string" || !actorPattern.test(op.actor) || !op.actor.trim())) throw new Error("Invalid actor");
   const fields = op.value as Record<string, unknown>;
   const allowed: Record<string, string[]> = {
     create: ["title", "body_md", "color", "kind", "pos_x", "pos_y"],
     edit: ["title", "body_md", "color", "kind"], status: ["status"],
-    move: ["pos_x", "pos_y"], delete: [], restore: [], purge: [],
+    move: ["pos_x", "pos_y", "color"], delete: [], restore: [], purge: [],
   };
   if (Object.keys(fields).some((key) => !allowed[String(op.type)].includes(key))) throw new Error("Unknown field");
   for (const key of ["title", "body_md"]) {
@@ -159,6 +168,7 @@ export function applyOperation(current: Card | undefined, op: Operation, now: st
       ...(typeof op.value.pos_y === "number" ? { pos_y: op.value.pos_y } : {}),
       rot_deg: rotation(op.cardId), z_index: index + 1, rev: 1,
       created_at: now, updated_at: now, completed_at: null, deleted_at: null,
+      actor: op.actor || "user",
     } };
   }
   if (!current) return { ok: false, error: "missing", draft: op };
@@ -168,7 +178,7 @@ export function applyOperation(current: Card | undefined, op: Operation, now: st
   if (op.type === "purge") return current.deleted_at
     ? { ok: true, purged: { id: current.id, rev: current.rev + 1 } }
     : { ok: false, error: "Trash the card before permanent deletion", draft: op, item: current };
-  const next = { ...current, rev: current.rev + 1, updated_at: now };
+  const next = { ...current, rev: current.rev + 1, updated_at: now, actor: op.actor || "user" };
   if (op.type === "edit") {
     const parsed = parseTitle(String(op.value.title));
     if (!parsed.title) return { ok: false, error: "Title required", draft: op, item: current };
@@ -177,12 +187,56 @@ export function applyOperation(current: Card | undefined, op: Operation, now: st
     if ("color" in op.value) next.color = op.value.color as Color;
     if ("kind" in op.value) next.kind = op.value.kind as Card["kind"];
   }
-  if (op.type === "move") { next.pos_x = Number(op.value.pos_x); next.pos_y = Number(op.value.pos_y); }
+  if (op.type === "move") {
+    next.pos_x = Number(op.value.pos_x); next.pos_y = Number(op.value.pos_y);
+    if ("color" in op.value) next.color = op.value.color as Color;
+  }
   if (op.type === "status") {
     next.status = op.value.status as Status;
-    next.completed_at = next.status === "done" ? now : null;
+    next.completed_at = next.status === "done" ? now : next.status === "archived" ? current.completed_at || now : null;
   }
   if (op.type === "delete") next.deleted_at = now;
   if (op.type === "restore") next.deleted_at = null;
   return { ok: true, item: next };
+}
+
+export function displayOrder(items: Card[]): Card[] {
+  return [...items].sort((a, b) => Number(b.status === "open") - Number(a.status === "open") ||
+    Number(a.priority === null) - Number(b.priority === null) || (a.priority || "").localeCompare(b.priority || "") ||
+    a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+}
+export function resolveCard(items: Card[], address: string, includeTrash = false, allowIndex = true): Card | undefined {
+  const token = address.trim().replace(/^#/, "");
+  const exact = items.filter((item) => item.id === token || item.short_id === token.toLowerCase());
+  if (exact.length > 1) throw new Error("Ambiguous card identity");
+  if (exact.length) {
+    if (exact[0].deleted_at && !includeTrash) throw new Error("Card is in trash; restore it before using this command");
+    return exact[0];
+  }
+  if (allowIndex && /^\d+$/.test(token)) {
+    const index = Number(token);
+    if (!Number.isSafeInteger(index) || index < 1) throw new Error("Display index must be positive");
+    return displayOrder(items.filter((item) => !item.deleted_at && item.status === "open"))[index - 1];
+  }
+}
+export function operationEvent(op: Operation, card: Card): Omit<ItemEvent, "seq"> {
+  const action = op.type === "create" ? "created" : op.type === "move" ? "moved" :
+    op.type === "delete" ? "deleted" : op.type === "restore" ? "restored" : op.type === "purge" ? "purged" :
+    op.type === "status" && op.value.status === "done" ? "completed" : "updated";
+  // The journal records semantic changes, not private title/body copies.
+  const payload = op.type === "create" ? { kind: card.kind, status: card.status } :
+    op.type === "move" ? { x: card.pos_x, y: card.pos_y, color: card.color } :
+    op.type === "delete" ? { trashed: true } : op.type === "purge" ? { permanent: true } :
+    op.type === "status" ? { status: card.status } : op.type === "edit" ? { fields: Object.keys(op.value) } : {};
+  return { item_id: card.id, short_id: card.short_id, action, actor: op.actor || "user", payload, created_at: card.updated_at };
+}
+export function coalesceActivity(events: ItemEvent[]): ItemEvent[] {
+  const result: ItemEvent[] = [];
+  for (const event of [...events].sort((a, b) => b.seq - a.seq)) {
+    const previous = result.at(-1);
+    if (previous && previous.actor === event.actor && previous.item_id === event.item_id && previous.action === event.action) continue;
+    result.push(event);
+    if (result.length === 24) break;
+  }
+  return result;
 }

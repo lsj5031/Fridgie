@@ -1,0 +1,54 @@
+{
+  "passed": true,
+  "checks": [
+    "Separate actual local origins serve distinct Kitchen/Garden builds, titles, brands, manifest IDs and PWA icon artwork",
+    "Same browser profile holds distinct host-only sessions and independent authenticated Durable Object contents without cross-board overwrite",
+    "Each origin retains its own service-worker shell and IndexedDB board through an actual offline reload"
+  ],
+  "errors": [],
+  "origins": [
+    {
+      "origin": "http://127.0.0.1:18796",
+      "title": "Kitchen",
+      "manifest": {
+        "id": "/?board=kitchen",
+        "name": "Kitchen",
+        "short_name": "Kitchen",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#f1efe9",
+        "theme_color": "#f1efe9",
+        "icons": [
+          {
+            "src": "/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+          }
+        ]
+      }
+    },
+    {
+      "origin": "http://localhost:18797",
+      "title": "Garden",
+      "manifest": {
+        "id": "/?board=garden",
+        "name": "Garden",
+        "short_name": "Garden",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#f1efe9",
+        "theme_color": "#f1efe9",
+        "icons": [
+          {
+            "src": "/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+          }
+        ]
+      }
+    }
+  ],
+  "installation": "not_run; genuine separate-origin browser/offline proof, not installed native PWA evidence"
+}

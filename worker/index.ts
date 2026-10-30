@@ -1,4 +1,4 @@
-import { applyOperation, parseOperation, parseExport, type Card, type Operation, type Outcome } from "../shared/model.ts";
+import { applyOperation, parseOperation, parseExport, operationEvent, coalesceActivity, type ItemEvent, type Card, type Operation, type Outcome } from "../shared/model.ts";
 
 interface Env { BOARD: DurableObjectNamespace; ASSETS: Fetcher; BOARD_KEY?: string; BOARD_NAME?: string }
 const json = (data: unknown, status = 200, headers = {}) =>
@@ -57,10 +57,12 @@ export class Board {
       CREATE TABLE IF NOT EXISTS purged (id TEXT PRIMARY KEY, rev INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, payload TEXT NOT NULL, response TEXT NOT NULL, status INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, op_id TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS item_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS activity (seq INTEGER PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS imports (digest TEXT PRIMARY KEY, count INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY);
-      INSERT OR IGNORE INTO schema_version VALUES (2);
-      DELETE FROM schema_version WHERE version<2;
+      INSERT OR IGNORE INTO schema_version VALUES (3);
+      DELETE FROM schema_version WHERE version<3;
     `);
     ctx.blockConcurrencyWhile(async () => {
       if (!this.rows("SELECT id FROM settings").length && env.BOARD_KEY && env.BOARD_KEY.length >= 32) {
@@ -73,8 +75,23 @@ export class Board {
   }
   private snapshot() {
     return { schema: 1, seq: Number(this.rows("SELECT COALESCE(MAX(seq), 0) AS seq FROM changes")[0].seq),
+      eventSeq: this.lastEventSeq(),
+      activity: this.rows("SELECT seq, data FROM activity ORDER BY seq DESC LIMIT 24").map((row) => ({ ...JSON.parse(String(row.data)), seq: Number(row.seq) } as ItemEvent)),
       purged: this.rows("SELECT id, rev FROM purged").map((row) => ({ id: String(row.id), rev: Number(row.rev) })),
       items: this.rows("SELECT data FROM items ORDER BY id").map((r) => JSON.parse(String(r.data)) as Card) };
+  }
+  private lastEventSeq() {
+    return Number(this.rows("SELECT COALESCE(MAX(seq), 0) AS seq FROM item_events")[0].seq);
+  }
+  private recordEvent(op: Operation, card: Card) {
+    const event = { ...operationEvent(op, card), created_at: new Date().toISOString() }, data = JSON.stringify(event);
+    const seq = Number(this.rows("INSERT INTO item_events(item_id, data) VALUES (?, ?) RETURNING seq", card.id, data)[0].seq);
+    const latest = this.rows("SELECT seq, data FROM activity ORDER BY seq DESC LIMIT 1")[0];
+    if (latest && coalesceActivity([{ ...JSON.parse(String(latest.data)), seq: Number(latest.seq) }, { ...event, seq }]).length === 1) {
+      this.ctx.storage.sql.exec("DELETE FROM activity WHERE seq=?", latest.seq);
+    }
+    this.ctx.storage.sql.exec("INSERT INTO activity VALUES (?, ?)", seq, data);
+    this.ctx.storage.sql.exec("DELETE FROM activity WHERE seq NOT IN (SELECT seq FROM activity ORDER BY seq DESC LIMIT 24)");
   }
   private broadcast() {
     const message = JSON.stringify({ type: "changed", seq: this.snapshot().seq });
@@ -113,6 +130,14 @@ export class Board {
     const epoch = this.rows("SELECT epoch FROM settings")[0].epoch;
     if (!this.rows("SELECT hash FROM sessions WHERE hash=? AND epoch=? AND expires>?", hash, epoch, Date.now()).length) return json({ error: "unauthorized" }, 401);
     if (url.pathname === "/api/board" && request.method === "GET") return json({ ...this.snapshot(), name: this.env.BOARD_NAME || "Fridgie" });
+    if (url.pathname === "/api/journal" && request.method === "GET") {
+      const after = url.searchParams.get("after") || "0", limit = url.searchParams.get("limit") || "100";
+      if (!/^\d+$/.test(after) || !Number.isSafeInteger(Number(after)) ||
+          !/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) return json({ error: "Invalid cursor or limit (1–100)" }, 400);
+      const events = this.rows("SELECT seq, data FROM item_events WHERE seq>? ORDER BY seq LIMIT ?", Number(after), Number(limit))
+        .map((row) => ({ ...JSON.parse(String(row.data)), seq: Number(row.seq) }));
+      return json({ events, lastSeq: this.lastEventSeq() });
+    }
     if (url.pathname === "/api/export" && request.method === "GET") return json({ schema: 1, items: this.snapshot().items });
     if (url.pathname === "/api/import" && request.method === "POST") {
       let data;
@@ -126,7 +151,10 @@ export class Board {
         // Additive imports never replace existing content or resurrect a tombstone.
         const existing = this.snapshot().items;
         if (data.items.some((item) => this.rows("SELECT id FROM purged WHERE id=?", item.id).length || existing.some((card) => card.id === item.id || card.short_id === item.short_id))) return { ok: false, error: "Existing or purged IDs: import into an empty board or a distinct deployment" };
-        for (const item of data.items) this.ctx.storage.sql.exec("INSERT INTO items VALUES (?, ?)", item.id, JSON.stringify(item));
+        for (const item of data.items) {
+          this.ctx.storage.sql.exec("INSERT INTO items VALUES (?, ?)", item.id, JSON.stringify(item));
+          this.recordEvent({ id: "import", cardId: item.id, base: 0, type: "create", actor: "import", value: {} }, item);
+        }
         this.ctx.storage.sql.exec("INSERT INTO imports VALUES (?, ?)", fingerprint, data.items.length);
         this.ctx.storage.sql.exec("INSERT INTO changes(op_id) VALUES (?)", `import:${fingerprint}`);
         return { ok: true, duplicate: false, count: data.items.length };
@@ -206,6 +234,7 @@ export class Board {
             JSON.stringify({ ok: false, error: "purged", purged: outcome.purged }), op.cardId);
           this.ctx.storage.sql.exec("INSERT INTO changes(op_id) VALUES (?)", op.id);
         }
+        if (outcome.ok) this.recordEvent(op, outcome.item || { ...JSON.parse(String(record!.data)), updated_at: new Date().toISOString() });
         this.ctx.storage.sql.exec("INSERT INTO operations VALUES (?, ?, ?, ?)", op.id, payload, JSON.stringify(outcome), status);
         return { body: outcome, status, changed: outcome.ok };
       });

@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "checks": [
+    "Real 1/2/4/8/16-second retries exhaust exactly once; pending body retained; manual recovery commits once",
+    "Actual browser online event resets retry budget and drains offline operation without manual retry",
+    "Separate CLI processes preserve exact multiline UTF-8 stdin on create/update; conflicting input flags reject without mutation",
+    "Watch streams authoritative JSON snapshot and does not hold the device lock against a concurrent writer",
+    "Watch reconnects after whole-runtime restart, catches up and drains latest device outbox without clobbering concurrent writes",
+    "CLI permanent purge requires explicit confirmation, removes cached content and retains content-free marker",
+    "Live CLI watch stops on rotation with an explicit authentication error, never retries revoked credentials"
+  ],
+  "retryGapsMs": [
+    1014,
+    2009,
+    4005,
+    8009,
+    16007
+  ],
+  "errors": [],
+  "input": "synthetic; unaccelerated real browser timers; transport fault injection",
+  "runtime": "official local Wrangler"
+}

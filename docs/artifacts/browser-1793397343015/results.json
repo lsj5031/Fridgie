@@ -1,0 +1,25 @@
+{
+  "date": "2026-10-31",
+  "result": "passed",
+  "level": "rendered + synthetic",
+  "browser": "Local installed Google Chrome on Mac; fresh Playwright contexts",
+  "nativeTouch": "not_run; no iOS or Android device used",
+  "checks": [
+    "Rendered Solid 2 phone stack; fragment cleared; cookie inaccessible to JS; real WebGL iframe initialized",
+    "Tap opens Solid editor; Escape cancels without a mutation",
+    "Subthreshold right swipe snaps back without completion",
+    "Pointer cancellation retains pending card",
+    "Progressive original curl shader completes right swipe; short undo restores pending and review identity",
+    "Left swipe postpones once within finite pass; remainder shown; no due-date or desktop coordinate mutation",
+    "Remote insertion preserves focused review card identity",
+    "Vertical reading scrolls; vertical gesture neither edits nor completes",
+    "IndexedDB durable outbox and real offline shell survive offline save/reload; reconnect drains once",
+    "Editor pins opening revision; remote body not overwritten and local body retained visibly as conflict draft",
+    "Genuine desktop WebGL board; held drag makes no server write; release persists exact final position",
+    "Desktop pointercancel rolls back held drag without a persisted revision",
+    "Actual desktop inward edge tear completes only after release with progressive rendered evidence",
+    "Keyboard global search shortcut forwards from focused WebGL iframe to Solid chrome",
+    "Reduced-motion keyboard alternative completes without needing a swipe"
+  ],
+  "errors": []
+}

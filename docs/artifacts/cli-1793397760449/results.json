@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "checks": [
+    "Default list, ls/list, ordered display indexes, numeric exact-ID precedence, all-term body search, Notes and clean piped text",
+    "Entire batch resolves before writes, duplicate identities dedup, failed/zero batches leave board and journal exact; membership/priority reorder cannot redirect indexes",
+    "Trash identities never fall through to indexes/new notes; aliases, color/actor, title retagging, movement and Markdown work with stable full/short identities",
+    "VISUAL precedence, exact initial body, intentional clear, private exclusive editor files, nonzero/cancel, invalid UTF-8/oversize and ambiguous input reject without mutation and clean temporary files",
+    "External editor releases device lock; concurrent writer commits; stale edited body becomes a durable conflict draft rather than overwriting",
+    "Genuine action/actor/payload/sequence journal stdout, no banner/snapshots, whole-runtime reconnect and offline catch-up exactly once, explicit cursor replay",
+    "Bounded 100-event pagination/cursors, 250 repeated saves coalesce without evicting older activity, dedup emits once, purge is content-free; schema-2 upgrade fabricates no history"
+  ],
+  "level": "separate-process CLI + official local Wrangler + synthetic persisted SQLite",
+  "nativeEditor": "isolated stub executable, not a user's editor"
+}

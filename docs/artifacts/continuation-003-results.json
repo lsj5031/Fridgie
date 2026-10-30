@@ -1,0 +1,141 @@
+{
+  "date": "2026-10-30",
+  "result": "Passed exercised portable gates; native-device and mutation verification remain not_run",
+  "startingHead": "91cb0ffdf6a886c1cad7cfb3c683f593f5c6f99c",
+  "runtime": "Official local Wrangler with frozen per-fixture Worker/shared source and private synthetic SQLite state",
+  "browser": "Installed Google Chrome on Mac, fresh profiles, genuine WebGL/IndexedDB/service worker, synthetic mouse/keyboard input",
+  "unitTests": 39,
+  "behavioralGroups": 75,
+  "checks": [
+    {
+      "command": "npm run check",
+      "result": "Both browser and Worker TypeScript configurations passed",
+      "log": "~/code/fridgie-runner/logs/continuation-003-check-verified.log"
+    },
+    {
+      "command": "npm test",
+      "result": "39 passed: 17 authored domain/review/keymap/preferences and 22 inherited renderer/geometry tests",
+      "log": "~/code/fridgie-runner/logs/continuation-003-unit-verified.log"
+    },
+    {
+      "command": "npm run build",
+      "result": "Solid 2 production assets and offline-shell inventory built",
+      "log": "~/code/fridgie-runner/logs/continuation-003-build-verified.log"
+    },
+    {
+      "command": "npm run test:cli",
+      "groups": 7,
+      "evidence": "cli-1793397760449/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-cli-complete.log",
+      "additionalAssertions": [
+        "Card JSON retains latest actor",
+        "Add numeric title is never misresolved as an existing display index",
+        "Native title merge and lowercase priority semantics",
+        "External editor nonzero exit, child SIGTERM and CLI SIGINT all leave content unchanged and remove private temporary files",
+        "Invalid UTF-8 stdin rejects without replacing the body"
+      ]
+    },
+    {
+      "command": "npm run test:views",
+      "groups": 5,
+      "evidence": "views-1793397525023/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-views-verified.log"
+    },
+    {
+      "command": "npm run test:product",
+      "groups": 11,
+      "evidence": "product-1793397546373-results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-product-verified.log"
+    },
+    {
+      "command": "npm run test:data",
+      "groups": 6,
+      "evidence": "data-1793397903628-results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-data-complete.log"
+    },
+    {
+      "command": "TMPDIR=~/code/fridgie-runner/tmp npm run test:editor",
+      "groups": 5,
+      "evidence": "editor-1793397528635/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-editor-verified.log"
+    },
+    {
+      "command": "TMPDIR=~/code/fridgie-runner/tmp npm run test:parity",
+      "groups": 8,
+      "evidence": "parity-1793397533792/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-parity-verified.log"
+    },
+    {
+      "command": "TMPDIR=~/code/fridgie-runner/tmp npm run test:browser",
+      "groups": 15,
+      "evidence": "browser-1793397538374/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-browser-verified.log"
+    },
+    {
+      "command": "TMPDIR=~/code/fridgie-runner/tmp npm run test:boundaries",
+      "groups": 5,
+      "evidence": "boundaries-1793397547048/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-boundaries-verified.log"
+    },
+    {
+      "command": "npm run test:recovery",
+      "groups": 7,
+      "evidence": "recovery-1793397768586/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-recovery-complete.log"
+    },
+    {
+      "command": "TMPDIR=~/code/fridgie-runner/tmp npm run test:tls-qr",
+      "groups": 3,
+      "evidence": "tls-qr-1793397630023/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-tls-qr-verified.log"
+    },
+    {
+      "command": "TMPDIR=~/code/fridgie-runner/tmp npm run test:origins",
+      "groups": 3,
+      "evidence": "origins-1793397640791/results.json",
+      "log": "~/code/fridgie-runner/logs/continuation-003-origins-verified.log"
+    }
+  ],
+  "harnessIsolation": {
+    "result": "Passed an additional owned-dummy-listener EADDRINUSE assertion before readiness/API access",
+    "log": "~/code/fridgie-runner/logs/continuation-003-port-isolation.log",
+    "unrelatedListener": "Existing listener on 18799 was left untouched"
+  },
+  "deliveryChecks": {
+    "acceptanceIds": 72,
+    "remainingNotRun": ["MOB-11", "MOB-12", "PWA-01", "QA-04"],
+    "receiptValidation": "All named JSON receipts, check counts, execution logs and opened PNG paths validated; new JSON artifacts contain no credential fields",
+    "closedOwnedPorts": [18787, 18788, 18789, 18790, 18791, 18792, 18793, 18794, 18795, 18796, 18797, 18798, 18801, 18802],
+    "androidEnumerationDaemon": "Agent-started daemon stopped after checks",
+    "temporaryFiles": "Editor files cleaned in behavioral tests; QR/TLS helper material removed by suite teardown; synthetic DB fixtures remain ignored"
+  },
+  "openedScreenshots": [
+    "views-1793397525023/desktop-activity.png",
+    "views-1793397525023/mobile-counts.png",
+    "views-1793397525023/mobile-activity.png",
+    "views-1793397158762/desktop-activity.png",
+    "views-1793397158762/mobile-counts.png",
+    "views-1793397158762/mobile-activity.png",
+    "views-1793396933051/failure.png"
+  ],
+  "visualInspection": "inspection.md",
+  "preservedSupervisorEvidence": [
+    "editor-1793396254343/",
+    "parity-1793396259917/",
+    "product-results.json"
+  ],
+  "failuresRetained": [
+    "views-1793396812241/failure.json",
+    "views-1793396933051/failure.json",
+    "editor-1793397161872/failure.json"
+  ],
+  "limitations": [
+    "No native iOS/Android installation, safe-area or physical touch session; no attached Android device and bounded iOS enumeration timed out",
+    "No exposed or installed mutator; QA-04 remains not_run, see continuation-003-prerequisites.json",
+    "No cloud deployment, publishing, public-network download or real user database access",
+    "Prior bounded celld/Wrangler fixture comparison was not rerun or promoted to whole-product/cloud certification",
+    "Explicit device/deployment, strict revisions, coordinate bounds, confirmed Trash-first purge and portable web geometry are documented adaptations",
+    "Actor labels are self-reported, not trusted accounts or proof of a connected agent",
+    "Logical purge cannot erase prior device drafts, independent backups or SQLite physical free pages"
+  ]
+}

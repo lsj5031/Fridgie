@@ -99,7 +99,7 @@ try {
   await waitFor(async () => (await board()).find((card) => card.id === "owner-b").body_md === "Offline generation two is the final body.");
   await waitFor(async () => (await local(page)).outbox.length === 0);
   pass("Multiple offline autosaves survive close/reload, then replay in order with exact final body");
-  await page.locator(".card-index summary").click();
+  assert.equal(await page.locator(".card-index").evaluate((element) => element.open), true, "Card index disclosure persists across reload");
   await page.getByRole("button", { name: "owner-a", exact: true }).click();
   await page.locator("[name=title]").fill("");
   await page.locator("[name=body]").fill("Invalid title draft must remain recoverable.");

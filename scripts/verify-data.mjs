@@ -50,6 +50,7 @@ try {
       created_at: "2026-10-01T00:00:00.000Z", updated_at: "2026-10-02T00:00:00.000Z",
       completed_at: i === 1 ? "2026-10-02T00:00:00.000Z" : null,
       deleted_at: i === 3 ? "2026-10-02T01:00:00.000Z" : null, rev: 1,
+      actor: "synthetic",
     };
     rows.push(row);
     db.prepare("INSERT INTO items VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(
@@ -112,5 +113,9 @@ try {
   assert.equal(snapshot.items.find((card) => card.id === trashed.id).deleted_at, null);
   assert.equal(snapshot.items.find((card) => card.id === trashed.id).rev, 2);
   pass("Repeated old migration cannot overwrite newer recovery or reset revisions");
-  await writeFile(path.join(root, "docs/artifacts/data-results.json"), JSON.stringify({ date: "2026-10-31", result: "passed", level: "runtime", checks, source: "Generated synthetic SQLite only; no user database accessed" }, null, 2));
+  await writeFile(path.join(root, `docs/artifacts/data-${Date.now()}-results.json`), JSON.stringify({
+    date: new Date().toISOString(), result: "passed", level: "runtime", checks,
+    source: "Generated synthetic SQLite only; no user database accessed",
+    sourceSHA256: originalHash, actorPreserved: true, sourceSchemas: [1, 2], exportSchema: 1,
+  }, null, 2));
 } finally { if (b) await b.stop(); await a.stop(); }
