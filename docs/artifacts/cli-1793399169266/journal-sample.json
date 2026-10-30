@@ -1,0 +1,50 @@
+[
+  {
+    "item_id": "f057b56c-a765-476f-8aca-bfedbc004edc",
+    "short_id": "tyrq",
+    "action": "created",
+    "actor": "agent",
+    "payload": {
+      "kind": "todo",
+      "status": "open"
+    },
+    "created_at": "2026-10-30T22:26:13.783Z",
+    "seq": 24
+  },
+  {
+    "item_id": "f057b56c-a765-476f-8aca-bfedbc004edc",
+    "short_id": "tyrq",
+    "action": "updated",
+    "actor": "user",
+    "payload": {
+      "fields": [
+        "title",
+        "body_md"
+      ]
+    },
+    "created_at": "2026-10-30T22:26:13.862Z",
+    "seq": 25
+  },
+  {
+    "item_id": "f057b56c-a765-476f-8aca-bfedbc004edc",
+    "short_id": "tyrq",
+    "action": "completed",
+    "actor": "agent",
+    "payload": {
+      "status": "done"
+    },
+    "created_at": "2026-10-30T22:26:13.941Z",
+    "seq": 26
+  },
+  {
+    "item_id": "f057b56c-a765-476f-8aca-bfedbc004edc",
+    "short_id": "tyrq",
+    "action": "updated",
+    "actor": "user",
+    "payload": {
+      "status": "open"
+    },
+    "created_at": "2026-10-30T22:26:15.083Z",
+    "seq": 27
+  }
+]

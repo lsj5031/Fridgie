@@ -1,0 +1,77 @@
+{
+  "phase": "continuation-004 final local integration",
+  "dateUTC": "2026-10-30",
+  "checkedImplementation": "061cfc6aac0a1c6ca33a9522e929c15e44300804",
+  "scope": "Documentation/evidence only; no product, dependency or test changes",
+  "independentVerification": {
+    "review": "Supervisor reviewed journal/schema/model/preferences at the checked implementation",
+    "latestLogDirectory": "~/code/fridgie-runner/logs",
+    "earlierLogDirectory": "~/code/fridgie-runner",
+    "logsReadInBothDirectories": [
+      "supervisor-003-check.log",
+      "supervisor-003-unit.log",
+      "supervisor-003-cli.log",
+      "supervisor-003-views.log"
+    ],
+    "existingChecks": [
+      {"command": "npm run check", "result": "passed", "projects": ["browser", "Worker"]},
+      {"command": "npm test", "result": "passed", "passed": 39, "failed": 0},
+      {"command": "npm run test:cli", "result": "passed", "groups": 7},
+      {"command": "npm run test:views", "result": "passed", "groups": 5}
+    ],
+    "latestReceipts": [
+      "cli-1793399169266/results.json",
+      "views-1793399178333/results.json"
+    ],
+    "earlierReceipts": [
+      "cli-1793398241275/results.json",
+      "views-1793398250362/results.json"
+    ],
+    "preservation": "All four supervisor directories retained unchanged, including journal samples and screenshots",
+    "newTestsAuthored": 0,
+    "fullRegression": "Prior 75 behavioral groups, production build and bounded celld/Wrangler proof retained; not rerun for unchanged source"
+  },
+  "genuinelyOpenedImages": [
+    "views-1793399178333/desktop-activity.png",
+    "views-1793399178333/mobile-counts.png",
+    "views-1793399178333/mobile-activity.png"
+  ],
+  "inspection": "inspection.md, Continuation 004: intact paper board/stack, legible counts, separate activity, reachable review controls and purge-safe Removed card labels",
+  "evidenceLevel": "Separate-process CLI and official local Wrangler/SQLite; real installed Mac Chrome/WebGL/IndexedDB/service worker with synthetic input. Editor uses an isolated stub, not a user's editor.",
+  "remaining": [
+    {
+      "id": "PWA-01",
+      "status": "not_run",
+      "prerequisite": "Accessible native device/install session for actual installation, icon and safe-area verification"
+    },
+    {
+      "id": "MOB-11",
+      "status": "not_run",
+      "prerequisite": "Accessible iOS device for native touch/install; prior bounded devicectl attempts timed out, no accessible session established"
+    },
+    {
+      "id": "MOB-12",
+      "status": "not_run",
+      "prerequisite": "Attached accessible Android device for native touch/install; prior adb devices returned no entries"
+    },
+    {
+      "id": "QA-04",
+      "status": "not_run",
+      "prerequisite": "Offline-available mutator; no exposed tool and neither mutator nor stryker executable on PATH, also independently confirmed by supervisor catalog"
+    }
+  ],
+  "prerequisiteEvidence": "continuation-003-prerequisites.json",
+  "probesRepeated": false,
+  "publicDependenciesInstalled": false,
+  "remotePublishingOrCloudDeployment": false,
+  "integration": {
+    "authorization": "Clean canonical main fast-forward only; no reset or history rewrite",
+    "canonicalRepository": "~/Code/Fridgie",
+    "implementationWorktree": "~/Code/fridgie-implementation",
+    "branch": "develop",
+    "exactFinalCommitAndActualResult": "~/code/fridgie-runner/final-handoff.json",
+    "reasonForExternalHandoff": "Record final commit without a self-referential commit hash"
+  },
+  "localStartup": "README.md, Run on this Mac: build, initialize a fresh private .fixtures directory, launch local Worker with its config/state, open http://127.0.0.1:8787 and unlock privately",
+  "automation": "Parent owns scheduler disabling and notifications"
+}

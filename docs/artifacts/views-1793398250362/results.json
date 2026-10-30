@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "checks": [
+    "Open/Done/Notes/Trash and tag counts agree; filter, selection, preview and disclosure preferences survive reload without any card write",
+    "Live actor activity uses committed action/actor identities; consecutive matching saves coalesce, actor/action changes remain distinct and counts update",
+    "Activity focuses existing cards without status mutation, stays newest-first and bounded to 24; purge never retains a removed title",
+    "First-install offline shell reload restores cached activity plus filter/selection/preview preferences",
+    "Fresh device preferences are isolated; 390px counts/activity render without horizontal overflow; malformed stored preferences fall back safely"
+  ],
+  "errors": [],
+  "input": "synthetic mouse/keyboard; actual Chrome/WebGL/IndexedDB/service worker",
+  "screenshots": [
+    "desktop-activity.png",
+    "mobile-counts.png",
+    "mobile-activity.png"
+  ]
+}

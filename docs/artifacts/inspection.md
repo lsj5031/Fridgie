@@ -81,3 +81,28 @@ genuine rendered mismatch drove the selected-option binding fix.
 
 Local installed Chrome on Mac, synthetic mouse/keyboard input, real WebGL,
 service worker, IndexedDB and SQLite. No native-device/install/touch claim.
+
+## Continuation 004, independent supervisor screenshots
+
+Opened all three actual full-quality PNGs from the latest independent
+`views-1793399178333` run on 2026-10-30 UTC:
+
+- `desktop-activity.png` (1440×1000): original grid and selected green paper
+  card remain visible. The +Home (1) selection agrees with PROJECT:HOME.
+  Pending 1 / Done 2 / Notes 1 / Trash 1 / All 3 are legible. The lower-left
+  card-index controls and lower-right actor/action activity occupy separate
+  panels without covering each other. Actor labels do not imply connectivity.
+- `mobile-counts.png` (390×919): all six destinations and their counts fit.
+  Pending 30 agrees with “30 to review”; the readable top paper card retains
+  actual underlying edges. Later/Edit/Done remain visible; Activity (24) is
+  collapsed below the review, not a card-covering overlay.
+- `mobile-activity.png` (390×1218): the same review and controls remain above
+  the expanded Activity (24) panel. Purged/deleted/created records for the
+  removed identity show “Removed card”, not the deleted title. Visible entries
+  are newest-first and the bounded panel scrolls rather than widening the page.
+
+The earlier independent `views-1793398250362` screenshots and both independent
+CLI runs are preserved unchanged, alongside their passing receipts. This
+inspection concerns the latest three images, not a claim to have newly opened
+every historical image. These are real Chrome/WebGL pixels with synthetic
+mouse/keyboard input, not physical-device installation, safe-area or touch proof.

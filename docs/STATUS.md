@@ -1,4 +1,4 @@
-# Status, continuation 003 (2026-10-30 UTC)
+# Status, final local handoff (2026-10-30 UTC)
 
 Implemented and exercised locally, **not full scope completion**. One writer.
 Started from verified clean `develop`, `0c5e2a2d1ece32b5669bb3ede3dafb9032b4eb92`.
@@ -137,7 +137,41 @@ repository-authored, not execution of native Rust tests.
   archive now preserves the completion timestamp and reopen clears it.
 - The accepted prior celld/Wrangler runtime fixture proof was not rerun.
 
-## Remaining gates, choose these next
+## Continuation 004, final local integration
+
+Resumed checked implementation `061cfc6aac0a1c6ca33a9522e929c15e44300804`.
+No product source, dependencies, tests or accepted scope changed in this slice.
+The supervisor independently reviewed the journal/schema/model/preferences and
+passed both TypeScript configurations, **39/39 unit tests**, **7 CLI groups**
+and **5 rendered view groups** at that commit. Read the actual logs in both
+runner root and `logs/supervisor-003-{check,unit,cli,views}.log`; the latter
+correspond to the latest CLI/view receipts. These are existing repository tests,
+not new tests authored for this documentation-only handoff.
+
+Preserved all four supervisor evidence directories unchanged:
+`cli-1793398241275`, `views-1793398250362`, `cli-1793399169266` and
+`views-1793399178333`. Opened the latest genuine desktop-activity,
+mobile-counts and mobile-activity PNGs. Paper rendering, readable counts,
+reachable review controls and separate bounded activity remain intact.
+See `artifacts/inspection.md` and `artifacts/continuation-004-results.json`.
+This remains installed Mac Chrome with synthetic input, not native phone proof.
+
+The earlier 75-group regression/build and bounded celld/Wrangler proof remain
+accepted evidence; neither was rerun for this source-unchanged handoff.
+No device probes, mutator installations, new features, remote writes or cloud
+deployment were performed. All feasible portable acceptance gates pass; the
+four prerequisite-dependent IDs below remain `not_run`, not full completion.
+
+Final integration is authorized only as a clean fast-forward from canonical
+`~/Code/Fridgie` `main` to checked `develop`, preserving PLAN and original
+history. The exact final commit/tree, actual integration result, both worktree
+statuses and owned-listener checks are recorded after the commit in
+`~/code/fridgie-runner/final-handoff.json`, avoiding a self-referential
+commit hash. Local startup remains the isolated init/Worker sequence in README;
+use a fresh fixture directory because init refuses overwrite. Parent automation
+owns notification and disabling the scheduler.
+
+## Remaining prerequisites
 
 `docs/acceptance.csv` is the durable ledger. Remaining `not_run` entries are not
 mislabelled blockers:
