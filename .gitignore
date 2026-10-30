@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.wrangler/
+.celld/
+.fixtures/
+fixtures/runtime/.runs/
+.dev.vars
+.env*
+!.env.example
+playwright-report/
+test-results/

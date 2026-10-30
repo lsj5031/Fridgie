@@ -1,0 +1,12 @@
+{
+  "date": "2026-10-31",
+  "result": "passed",
+  "level": "rendered + synthetic; no native device",
+  "checks": [
+    "Empty authenticated board shows all-clear without phantom card edges",
+    "One-card stack has no invented underlying cards; Markdown scripts and remote images removed",
+    "Single-card left postponement terminates; explicit remainder starts a new pass",
+    "Offline right swipe survives offline reload and reconnect; repeated sync does not complete twice",
+    "Done/reopen/archive/trash/recovery buttons mutate real durable state at phone width"
+  ]
+}

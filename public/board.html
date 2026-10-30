@@ -1,0 +1,1994 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Board Board</title>
+<style>
+  /* BUNDLED_FONTS */
+  :root {
+    --board: #f1efe9;
+    --ink: #141414;
+    --ink-muted: #6f6b62;
+    --rule: #c8c3b7;
+    --blue: #2545d8;
+    --acid: #d9f24f;
+    --sheet: #fbfaf6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--board); }
+  body {
+    font-family: "Alegreya Sans", "Avenir Next", sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    cursor: default;
+  }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud, #hud-scale {
+    position: fixed; z-index: 1; pointer-events: none;
+    font-family: "DM Mono", ui-monospace, monospace; font-size: 9px;
+    letter-spacing: 0.14em; color: var(--ink-muted); text-transform: uppercase;
+  }
+  #hud { left: 24px; top: 19px; }
+  #hud b { color: var(--ink); font-weight: 500; }
+  #hud-scale { right: 22px; bottom: 16px; color: #8b877c; }
+  #empty {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    z-index: 2;
+    width: min(460px, 90%);
+    visibility: hidden;
+    color: var(--ink-muted); pointer-events: none;
+    opacity: 0; transition: opacity 400ms ease;
+  }
+  #empty.show { opacity: 1; pointer-events: auto; visibility: visible; }
+  #empty .empty-card {
+    position: relative; padding: 22px 24px 24px;
+    background: var(--sheet); border: 1px solid var(--ink); border-radius: 1px;
+    box-shadow: 7px 8px 0 rgba(20,20,20,0.10);
+  }
+  #empty .empty-card::before {
+    content: ""; position: absolute; left: -1px; top: 28px; width: 4px; height: 32px;
+    background: var(--blue);
+  }
+  #empty .card-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding-bottom: 11px; margin-bottom: 18px; border-bottom: 1px solid var(--rule);
+  }
+  #empty .kicker, #empty .no {
+    font-family: "DM Mono", ui-monospace, monospace;
+    font-size: 9px; letter-spacing: 0.16em; color: var(--ink-muted);
+  }
+  #empty .no { letter-spacing: 0.08em; }
+  #empty .title {
+    font-family: "Spectral", Georgia, serif; font-weight: 600;
+    font-size: 25px; line-height: 1.1; letter-spacing: -0.35px; color: var(--ink);
+  }
+  #empty .hint {
+    margin-top: 9px; max-width: 350px; font-size: 13.5px; line-height: 1.45;
+    color: #5f5b53;
+  }
+  #empty .actions { margin-top: 20px; display: flex; gap: 8px; justify-content: flex-start; }
+  #empty button { padding: 7px 12px; border: 1px solid var(--ink);
+    border-radius: 2px; background: transparent; color: var(--ink); cursor: pointer;
+    font: 13px "Alegreya Sans", "Avenir Next", sans-serif; }
+  #empty button:hover { background: var(--acid); }
+  #empty button:active { background: #c6de3d; }
+  #empty button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  #empty button.primary:hover { background: #1c35ad; border-color: #1c35ad; }
+  #empty button.primary:active { background: #142b93; border-color: #142b93; }
+  #empty button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  #fallback {
+    position: fixed; inset: 0; z-index: 3; display: none; place-items: center; text-align: center;
+    padding: 40px; font-family: "DM Mono", ui-monospace, monospace; font-size: 13px; color: var(--ink-muted);
+  }
+  #board-error {
+    position: fixed; bottom: 40px; left: 24px; right: 24px; z-index: 4;
+    padding: 10px 14px; border: 1px solid var(--blue); background: var(--sheet);
+    font-size: 14px; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="board-error" role="status" hidden></div>
+<div id="hud" aria-hidden="true"><b>BOARD</b><span id="hud-filter"> / OPEN WORK</span></div>
+<div id="hud-scale" aria-hidden="true">GRID 24 · 100%</div>
+<div id="empty">
+  <div class="empty-card">
+    <div class="card-head">
+      <span class="kicker">BOARD / NO NOTES</span>
+      <span class="no">000</span>
+    </div>
+    <div class="title">The board is empty.</div>
+    <div class="hint">Double-click the board to file a note &nbsp;·&nbsp; ⌘K to search</div>
+    <div class="actions">
+      <button id="empty-new" class="primary">New note</button>
+      <button id="clear-filter" hidden>Clear filter</button>
+    </div>
+  </div>
+</div>
+<div id="fallback">The board needs WebGL2 to draw your notes. Your notes are safe.<br>Use ⌘K to find and edit a note, or restart Board to try again.</div>
+<!-- Fridgie modification: same-origin browser host adapter. -->
+<script src="/board-bridge.js"></script>
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ *
+ * Board board — a zero-dependency WebGL2 stage. The `Board` JS
+ * object is the desktop bridge protocol.
+ *
+ * Board units are logical pixels and match the coordinates stored in
+ * SQLite (pos_x / pos_y are the note's top-left corner).
+ * ------------------------------------------------------------------ */
+
+const CANVAS = document.getElementById("stage");
+const EMPTY = document.getElementById("empty");
+const EMPTY_NEW = document.getElementById("empty-new");
+const CLEAR_FILTER = document.getElementById("clear-filter");
+const HUD_FILTER = document.getElementById("hud-filter");
+const HUD_SCALE = document.getElementById("hud-scale");
+const BOARD_ERROR = document.getElementById("board-error");
+
+function boardUnavailable(reason) {
+  CANVAS.style.display = "none";
+  EMPTY.style.display = "none";
+  BOARD_ERROR.hidden = true;
+  const fallback = document.getElementById("fallback");
+  fallback.textContent = reason + ` Your notes are safe. Use ${MOD_LABEL}K to find and edit a note, or restart Board to try again.`;
+  fallback.style.display = "grid";
+  window.Board = { dispatch() {}, focus() {} };
+}
+CLEAR_FILTER.addEventListener("click", () => post({ type: "clear_filter" }));
+
+// The board is shared by the macOS and Windows builds; only macOS owns the ⌘
+// glyph, so every keyboard hint is built from this label.
+const MOD_LABEL = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+  ? "⌘"
+  : "Ctrl+";
+document.querySelector("#empty .hint").textContent =
+  `Double-click the board to file a note · ${MOD_LABEL}K to search`;
+document.getElementById("fallback").innerHTML =
+  `The board needs WebGL2 to draw your notes. Your notes are safe.<br>Use ${MOD_LABEL}K to find and edit a note, or restart Board to try again.`;
+
+const gl = CANVAS.getContext("webgl2", {
+  // Fridgie: transparent review surface; desktop rendering remains opaque.
+  alpha: new URLSearchParams(location.search).has("review"),
+  antialias: true,
+  depth: true,
+  premultipliedAlpha: false,
+  powerPreference: "high-performance",
+});
+
+if (!gl) {
+  boardUnavailable("The board needs WebGL2 to draw your notes.");
+  throw new Error("WebGL2 unavailable");
+}
+
+const INK = [20 / 255, 20 / 255, 20 / 255];
+const PAPER = [241 / 255, 239 / 255, 233 / 255];
+const BLUE = [37 / 255, 69 / 255, 216 / 255];
+const NOTE = 240;
+const MAX_RIPPLES = 10;
+const MAX_PARTICLES = 420;
+
+/* ----------------------------- shaders ----------------------------- */
+
+const BG_VERT = `#version 300 es
+precision highp float;
+const vec2 P[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+void main() {
+  gl_Position = vec4(P[gl_VertexID], 0.0, 1.0);
+}`;
+
+const BG_FRAG = `#version 300 es
+precision highp float;
+out vec4 outColor;
+uniform vec2 uRes;
+uniform float uDpr;
+uniform float uTime;
+uniform vec2 uPan;
+uniform vec4 uRipples[${MAX_RIPPLES}];
+uniform int uRippleCount;
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+void main() {
+  vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uDpr;
+  vec2 board = frag + uPan;
+  vec3 paper = vec3(${PAPER[0]}, ${PAPER[1]}, ${PAPER[2]});
+  vec3 ink = vec3(${INK[0]}, ${INK[1]}, ${INK[2]});
+  vec3 blue = vec3(${BLUE[0]}, ${BLUE[1]}, ${BLUE[2]});
+
+  // Smooth paper with just enough tooth to keep the large fields from banding.
+  float grain = hash(floor(board * 1.15)) * 0.5 + hash(floor(board * 3.7)) * 0.5;
+  paper += (grain - 0.5) * 0.008;
+
+  // Drafting grid: 24px minor rules, 120px major rules.
+  vec2 minorDistance = abs(mod(board + 12.0, 24.0) - 12.0);
+  float minorLine = 1.0 - smoothstep(0.55, 1.15, min(minorDistance.x, minorDistance.y));
+  paper = mix(paper, ink, minorLine * 0.045);
+  vec2 majorDistance = abs(mod(board + 60.0, 120.0) - 60.0);
+  float majorLine = 1.0 - smoothstep(0.55, 1.20, min(majorDistance.x, majorDistance.y));
+  paper = mix(paper, ink, majorLine * 0.035);
+
+  // Damped ripples from cards sticking on and peeling off. The crest is cobalt.
+  float shade = 0.0;
+  float light = 0.0;
+  for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+    if (i >= uRippleCount) break;
+    vec4 r = uRipples[i];
+    float age = uTime - r.z;
+    if (age < 0.0 || age > 2.4) continue;
+    float dist = length(board - r.xy);
+    float radius = age * 520.0;
+    float band = exp(-pow((dist - radius) / (26.0 + age * 46.0), 2.0));
+    float decay = exp(-age * 2.1) * r.w;
+    shade += band * decay;
+    light += exp(-pow((dist - radius - 16.0) / (22.0 + age * 30.0), 2.0)) * decay * 0.5;
+  }
+  paper -= shade * 0.040;
+  paper = mix(paper, blue, light * 0.026);
+
+  outColor = vec4(paper, 1.0);
+}`;
+
+const NOTE_VERT = `#version 300 es
+precision highp float;
+in vec2 aUv;
+
+uniform vec2 uSize;
+uniform vec2 uOrigin;
+uniform vec2 uCorner;
+uniform vec2 uFold;
+uniform float uPeel;
+uniform float uRadius;
+uniform float uRotation;
+uniform vec2 uRes;
+uniform vec2 uPan;
+uniform float uZoom;
+uniform float uDpr;
+uniform float uShadow;
+uniform float uTime;
+uniform float uSeed;
+uniform float uSpan;
+uniform vec2 uShadowOffset;
+
+out vec2 vUv;
+out vec3 vNormal;
+out float vBack;
+out float vHeight;
+out vec2 vWorld;
+out float vCrease;
+
+const float PI = 3.141592653589793;
+
+void main() {
+  vec2 p = aUv * uSize;
+  vec2 n = normalize(uFold);
+  vec2 corner = uCorner * uSize;
+
+  // Only vertices beyond the moving crease bend; the attached region is rigid.
+  float foldLength = uPeel * uSpan;
+
+  float s = dot(corner - p, n) - foldLength;
+  float theta = max(-s, 0.0) / max(uRadius, 1.0);
+
+  vec2 folded = p;
+  float z = 0.0;
+  vec3 normal = vec3(0.0, 0.0, 1.0);
+  float back = 0.0;
+
+  if (s < 0.0) {
+    vec2 axis = p + s * n;
+    if (theta <= PI) {
+      folded = axis + uRadius * sin(theta) * n;
+      z = uRadius * (1.0 - cos(theta));
+      normal = vec3(-sin(theta) * n.x, -sin(theta) * n.y, cos(theta));
+      back = smoothstep(PI * 0.5, PI, theta);
+    } else {
+      folded = axis - (uRadius * (theta - PI)) * n;
+      z = 2.0 * uRadius;
+      normal = vec3(0.0, 0.0, -1.0);
+      back = 1.0;
+    }
+  }
+
+  // Mid-edge grabs leave vertices beyond the crease even at zero peel.
+  // Fade deformation out: the curl model's flat limit is infinite radius,
+  // not the near-zero radius used when a hover or cancelled peel relaxes.
+  float settle = smoothstep(0.0, 0.02, uPeel);
+  folded = mix(p, folded, settle);
+  z *= settle;
+  // Interpolate the curl angle, not opposite normals (whose mix can be zero).
+  if (settle < 1.0) {
+    float angle = min(theta, PI) * settle;
+    normal = vec3(-sin(angle) * n.x, -sin(angle) * n.y, cos(angle));
+  }
+  back *= settle;
+
+  // Place the note: rotate around its own centre, then translate.
+  vec2 local = folded - uSize * 0.5;
+  float c = cos(uRotation);
+  float sn = sin(uRotation);
+  vec2 rotated = vec2(local.x * c - local.y * sn, local.x * sn + local.y * c);
+  vec2 world = uOrigin + uSize * 0.5 + rotated;
+  float lift = z;
+
+  if (uShadow > 0.5) {
+    // Project the deformed mesh away from the same upper-left light as shading.
+    world += vec2(4.0, 6.0) + vec2(0.38, 0.52) / 0.76 * lift;
+    world += uShadowOffset * (2.0 + lift * 0.18);
+    z = 0.0;
+  }
+
+  // Orthographic desk view: lifting a sheet must not move its glued region.
+  vec2 screen = (world - uPan) * uZoom;
+
+  vec2 ndc = vec2(screen.x / uRes.x * 2.0 - 1.0, 1.0 - screen.y / uRes.y * 2.0);
+  float depth = -clamp(z / 220.0, 0.0, 0.95);
+
+  vUv = aUv;
+  vNormal = vec3(normal.x * c - normal.y * sn, normal.x * sn + normal.y * c, normal.z);
+  vBack = back;
+  vHeight = clamp(lift / 120.0, 0.0, 1.0);
+  vCrease = settle * step(0.001, foldLength) * exp(-abs(s) / 3.0);
+  vWorld = world;
+  gl_Position = vec4(ndc, depth, 1.0);
+}`;
+
+const NOTE_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec3 vNormal;
+in float vBack;
+in float vHeight;
+in vec2 vWorld;
+in float vCrease;
+out vec4 outColor;
+
+uniform sampler2D uTexture;
+uniform float uShadow;
+uniform float uSelected;
+uniform float uOpacity;
+uniform vec3 uBackPaper;
+uniform vec3 uInk;
+uniform vec2 uTextureSize;
+
+void main() {
+  float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+  if (uShadow > 0.5) {
+    float contact = 1.0 - clamp(vHeight, 0.0, 1.0);
+    float soft = smoothstep(0.0, 0.025, edge);
+    float alpha = (0.11 + contact * 0.08) * soft * uOpacity;
+    outColor = vec4(uInk * 0.55, alpha);
+    return;
+  }
+
+  vec4 tex = texture(uTexture, vUv);
+  if (tex.a < 0.01) discard;
+  vec3 surface = normalize(vNormal);
+  bool back = surface.z < 0.0;
+  vec3 normal = back ? -surface : surface;
+  vec3 light = normalize(vec3(-0.38, -0.52, 0.76));
+  vec3 halfLight = normalize(light + vec3(0.0, 0.0, 1.0));
+  float diffuse = clamp(0.35 + 0.85 * max(dot(normal, light), 0.0), 0.0, 1.15);
+  float gloss = pow(max(dot(normal, halfLight), 0.0), back ? 24.0 : 40.0);
+  float fresnel = pow(1.0 - abs(surface.z), 3.0);
+  float curl = sqrt(max(0.0, 1.0 - surface.z * surface.z));
+  // The satin back carries no mirrored print. Flat artwork keeps its ink contrast.
+  vec3 lit = back
+    ? uBackPaper * (0.76 + 0.24 * diffuse) + vec3(gloss * 0.14 + curl * 0.06 + fresnel * 0.035)
+    : tex.rgb * mix(1.0, diffuse, curl * 0.8) + vec3(gloss * 0.025);
+  lit *= 1.0 - vCrease * 0.08;
+
+  // Cobalt selection ring, plus the index tab on the card's left edge.
+  float outline = 1.0 - smoothstep(1.4 / 240.0, 2.2 / 240.0, edge);
+  lit = mix(lit, vec3(0.145, 0.271, 0.847), uSelected * outline);
+  float tabX = step(4.0 / 240.0, vUv.x) * (1.0 - step(9.0 / 240.0, vUv.x));
+  float tabY = step(28.0 / 240.0, vUv.y) * (1.0 - step(56.0 / 240.0, vUv.y));
+  vec3 tab = mix(vec3(0.145, 0.271, 0.847), vec3(0.851, 0.949, 0.310), uSelected);
+  if (!back) lit = mix(lit, tab, tabX * tabY);
+
+  outColor = vec4(lit, tex.a * uOpacity);
+}`;
+
+const PARTICLE_VERT = `#version 300 es
+precision highp float;
+in vec3 aPos;
+in vec4 aColor;
+in float aSize;
+uniform vec2 uRes;
+uniform vec2 uPan;
+uniform float uZoom;
+uniform float uDpr;
+out vec4 vColor;
+void main() {
+  vec2 screen = (aPos.xy - uPan) * uZoom;
+  vec2 ndc = vec2(screen.x / uRes.x * 2.0 - 1.0, 1.0 - screen.y / uRes.y * 2.0);
+  gl_Position = vec4(ndc, clamp(aPos.z / 220.0, 0.0, 0.9), 1.0);
+  gl_PointSize = max(1.5, aSize * uZoom * uDpr);
+  vColor = aColor;
+}`;
+
+const PARTICLE_FRAG = `#version 300 es
+precision highp float;
+in vec4 vColor;
+out vec4 outColor;
+void main() {
+  vec2 d = gl_PointCoord - vec2(0.5);
+  float r = length(d) * 2.0;
+  float alpha = smoothstep(1.0, 0.15, r) * vColor.a;
+  outColor = vec4(vColor.rgb * alpha, alpha);
+}`;
+
+/* --------------------------- gl helpers ---------------------------- */
+
+function compile(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(shader);
+    gl.deleteShader(shader);
+    boardUnavailable("The board could not start its renderer.");
+    throw new Error("shader: " + log);
+  }
+  return shader;
+}
+
+function program(vert, frag) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vert));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, frag));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    boardUnavailable("The board could not start its renderer.");
+    throw new Error("link: " + gl.getProgramInfoLog(p));
+  }
+  return p;
+}
+
+function uniforms(p, names) {
+  const out = {};
+  for (const name of names) out[name] = gl.getUniformLocation(p, name);
+  return out;
+}
+
+const bgProgram = program(BG_VERT, BG_FRAG);
+const bgU = uniforms(bgProgram, ["uRes", "uDpr", "uTime", "uPan", "uRipples", "uRippleCount"]);
+
+const noteProgram = program(NOTE_VERT, NOTE_FRAG);
+const noteAttrib = gl.getAttribLocation(noteProgram, "aUv");
+const noteU = uniforms(noteProgram, [
+  "uSize", "uOrigin", "uCorner", "uFold", "uPeel", "uRadius", "uRotation",
+  "uRes", "uPan", "uZoom", "uDpr", "uShadow", "uTime", "uSeed",
+  "uTexture", "uSelected", "uOpacity", "uBackPaper", "uInk", "uTextureSize", "uSpan", "uShadowOffset",
+]);
+
+const particleProgram = program(PARTICLE_VERT, PARTICLE_FRAG);
+const particleAttribs = {
+  pos: gl.getAttribLocation(particleProgram, "aPos"),
+  color: gl.getAttribLocation(particleProgram, "aColor"),
+  size: gl.getAttribLocation(particleProgram, "aSize"),
+};
+const particleU = uniforms(particleProgram, ["uRes", "uPan", "uZoom", "uDpr"]);
+
+// Enough subdivisions for a small-radius curl without a visibly faceted ridge.
+const GRID = 64;
+const noteVao = gl.createVertexArray();
+const noteVbo = gl.createBuffer();
+const noteIbo = gl.createBuffer();
+(function buildNoteMesh() {
+  gl.bindVertexArray(noteVao);
+  const verts = [];
+  for (let y = 0; y <= GRID; y++) {
+    for (let x = 0; x <= GRID; x++) verts.push(x / GRID, y / GRID);
+  }
+  const indices = [];
+  for (let y = 0; y < GRID; y++) {
+    for (let x = 0; x < GRID; x++) {
+      const a = y * (GRID + 1) + x;
+      const b = a + 1;
+      const c = a + (GRID + 1);
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, noteVbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, noteIbo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(noteAttrib);
+  gl.vertexAttribPointer(noteAttrib, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+})();
+
+const particleVao = gl.createVertexArray();
+const particleVbo = gl.createBuffer();
+gl.bindVertexArray(particleVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, particleVbo);
+gl.bufferData(gl.ARRAY_BUFFER, MAX_PARTICLES * 8 * 4, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(particleAttribs.pos);
+gl.vertexAttribPointer(particleAttribs.pos, 3, gl.FLOAT, false, 32, 0);
+gl.enableVertexAttribArray(particleAttribs.color);
+gl.vertexAttribPointer(particleAttribs.color, 4, gl.FLOAT, false, 32, 12);
+gl.enableVertexAttribArray(particleAttribs.size);
+gl.vertexAttribPointer(particleAttribs.size, 1, gl.FLOAT, false, 32, 28);
+gl.bindVertexArray(null);
+
+/* ------------------------- board state ----------------------------- */
+
+const board = {
+  review: new URLSearchParams(location.search).has("review"),
+  notes: new Map(),
+  order: [],
+  pan: { x: 0, y: 0 },
+  zoom: 1,
+  viewW: window.innerWidth,
+  viewH: window.innerHeight,
+  dpr: Math.min(window.devicePixelRatio || 1, 3),
+  ripples: [],
+  particles: [],
+  time: 0,
+  frames: 0,
+  fpsWindow: performance.now(),
+  fps: 0,
+  hoverId: null,
+  selectedId: null,
+  drag: null,
+  cameraTarget: null,
+  filterLabel: "",
+  synced: false,
+  dirty: true,
+};
+
+const REDUCED_MOTION =
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/// Board chrome lives in the DOM above the canvas so it never burns into the GL
+/// surface. Updates are keyed, so this costs one string compare per frame.
+let hudKey = "";
+function updateHud() {
+  const raw = board.filterLabel || "";
+  const filter = !raw || raw === "Open"
+    ? "OPEN WORK"
+    : raw === "All"
+      ? "ALL CARDS"
+      : raw.toUpperCase();
+  const zoom = Math.round(board.zoom * 100);
+  const key = filter + "|" + zoom;
+  if (key === hudKey) return;
+  hudKey = key;
+  HUD_FILTER.textContent = " / " + filter;
+  HUD_SCALE.textContent = "GRID 24 · " + zoom + "%";
+}
+
+let publishedCamera = "";
+function publishCamera() {
+  const { x: pan_x, y: pan_y } = board.pan;
+  const zoom = board.zoom;
+  const key = `${pan_x}|${pan_y}|${zoom}`;
+  if (key !== publishedCamera && post({ type: "camera_changed", pan_x, pan_y, zoom })) {
+    publishedCamera = key;
+  }
+}
+
+/// Ask for another frame after input, updates, resize or a camera change.
+function wake() {
+  board.dirty = true;
+  // Some input handlers wake before changing the camera. Publish after the
+  // handler finishes, even if hiding the native view suspends animation frames.
+  queueMicrotask(publishCamera);
+}
+
+function noteState(item) {
+  return {
+    id: item.id,
+    shortId: item.short_id,
+    item,
+    x: item.pos_x,
+    y: item.pos_y,
+    targetX: item.pos_x,
+    targetY: item.pos_y,
+    rotation: (item.rot_deg || 0) * Math.PI / 180,
+    color: item.color || "cream",
+    priority: item.priority || null,
+    title: item.title || "",
+    bodyMd: item.body_md || "",
+    projects: item.projects || [],
+    contexts: item.contexts || [],
+    z: item.z_index || 1,
+    status: item.status || "open",
+    peel: 0,
+    peelTarget: 0,
+    peelVelocity: 0,
+    grab: { x: NOTE, y: NOTE },
+    fold: { x: Math.SQRT1_2, y: Math.SQRT1_2 },
+    appear: REDUCED_MOTION ? 1 : 0,
+    appearTarget: 1,
+    opacity: 1,
+    dying: false,
+    texture: null,
+    textureKey: "",
+    textureDirty: true,
+    textureSize: [1, 1],
+    hover: 0,
+    selected: 0,
+    dragging: false,
+    completed: false,
+  };
+}
+
+function upsert(item, animate) {
+  const existing = board.notes.get(item.id);
+  if (existing) {
+    if (board.drag && board.drag.note === existing &&
+        (item.pos_x !== existing.item.pos_x || item.pos_y !== existing.item.pos_y ||
+         item.status !== existing.status)) {
+      endPointer({ type: "pointercancel" });
+    }
+    const previousKey = existing.textureKey;
+    existing.item = item;
+    existing.title = item.title;
+    existing.bodyMd = item.body_md || "";
+    existing.priority = item.priority;
+    existing.projects = item.projects || [];
+    existing.contexts = item.contexts || [];
+    existing.color = item.color;
+    existing.status = item.status || existing.status;
+    // A host snapshot can reject an optimistic completion after delivery.
+    if (existing.status === "open" && (existing.dying || existing.completed)) {
+      existing.dying = false;
+      existing.completed = false;
+      existing.dragging = false;
+      existing.opacity = existing.appear = existing.appearTarget = 1;
+      existing.peel = existing.peelTarget = existing.peelVelocity = 0;
+    }
+    existing.rotation = (item.rot_deg || 0) * Math.PI / 180;
+    existing.targetX = item.pos_x;
+    existing.targetY = item.pos_y;
+    existing.z = item.z_index || existing.z;
+    // Positions glide: drags, re-layouts and drag echoes all arrive as targets.
+    // Reuse the GL texture; only repaint when the visible content changed.
+    existing.textureKey = textureKeyFor(existing);
+    if (existing.textureKey !== previousKey) existing.textureDirty = true;
+    wake();
+    return existing;
+  }
+  const note = noteState(item);
+  if (!animate) { note.appear = 1; }
+  note.textureKey = textureKeyFor(note);
+  board.notes.set(item.id, note);
+  syncOrder();
+  if (animate) {
+    ripple(item.pos_x + NOTE / 2, item.pos_y + NOTE / 2, 1.0);
+  }
+  wake();
+  return note;
+}
+
+function syncOrder() {
+  board.order = [...board.notes.values()].sort((a, b) => a.z - b.z).map((n) => n.id);
+}
+
+function removeNote(id) {
+  const note = board.notes.get(id);
+  if (board.drag && board.drag.note === note) endPointer({ type: "pointercancel" });
+  if (note && note.texture) {
+    gl.deleteTexture(note.texture);
+    note.texture = null;
+  }
+  board.notes.delete(id);
+  syncOrder();
+  updateEmpty();
+  wake();
+}
+
+/// Keep the DOM empty state in sync with the board and the active filter.
+/// The stage is a canvas, so this is the only part of the board that can be
+/// clicked with the keyboard or a pointer when there are no notes.
+function updateEmpty() {
+  // `Open` is the board's baseline, not a filter that can hide cards; only
+  // project/context/notes filters make the "clear filter" affordance useful.
+  const filter = board.filterLabel === "Open" ? "" : (board.filterLabel || "");
+  EMPTY.querySelector(".kicker").textContent = filter
+    ? "BOARD / NO MATCHES"
+    : "BOARD / NO NOTES";
+  EMPTY.querySelector(".title").textContent =
+    filter ? `No notes match “${filter}”.` : "The board is empty.";
+  EMPTY.querySelector(".hint").textContent = filter
+    ? "Clear the filter to see your board."
+    : `Double-click the board to file a note · ${MOD_LABEL}K to search`;
+  EMPTY_NEW.hidden = Boolean(filter);
+  CLEAR_FILTER.hidden = !filter;
+  EMPTY.classList.toggle("show", board.synced && board.notes.size === 0);
+}
+
+// The empty stage is the one place with no canvas gesture available, so give
+// it a real button instead of relying only on the keyboard shortcut.
+EMPTY_NEW.addEventListener("click", () => {
+  post({
+    type: "create_note_at",
+    x: board.viewW / (2 * board.zoom) + board.pan.x - NOTE / 2,
+    y: board.viewH / (2 * board.zoom) + board.pan.y - NOTE / 2,
+  });
+});
+
+function ripple(x, y, strength) {
+  if (REDUCED_MOTION) return;
+  board.ripples.push({ x, y, t: board.time, strength });
+  while (board.ripples.length > MAX_RIPPLES) board.ripples.shift();
+  wake();
+}
+
+function burst(x, y, count = 90) {
+  if (REDUCED_MOTION) return;
+  const palette = [
+    [0.145, 0.271, 0.847, 0.90],
+    [0.851, 0.949, 0.310, 0.90],
+    [0.078, 0.078, 0.078, 0.62],
+  ];
+  for (let i = 0; i < count; i++) {
+    if (board.particles.length >= MAX_PARTICLES) break;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 40 + Math.random() * 260;
+    board.particles.push({
+      x: x + (Math.random() - 0.5) * NOTE * 0.7,
+      y: y + (Math.random() - 0.5) * NOTE * 0.7,
+      z: 10 + Math.random() * 40,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 40,
+      vz: 10 + Math.random() * 55,
+      life: 0.7 + Math.random() * 1.1,
+      age: 0,
+      size: 1.6 + Math.random() * 3.6,
+      color: palette[Math.floor(Math.random() * palette.length)],
+    });
+  }
+  wake();
+}
+
+/* ---------------------- note texture painting ---------------------- */
+
+const COLOR_PAPER = {
+  cream: "#FBF7E8",
+  sand: "#F2DFB8",
+  sage: "#DFE7D3",
+  terracotta: "#F4E1DA",
+  slate: "#DCE5F6",
+};
+const COLOR_BACK = "#FBFAF6";
+
+const textCanvas = document.createElement("canvas");
+const tctx = textCanvas.getContext("2d");
+const PX = 2; // texture pixels per board pixel
+
+function textureKeyFor(note) {
+  return JSON.stringify([
+    note.title,
+    note.bodyMd,
+    note.priority,
+    note.color,
+    note.shortId,
+    note.projects,
+    note.contexts,
+    note.status,
+  ]);
+}
+
+function cleanBodyExcerpt(bodyMd) {
+  if (!bodyMd) return "";
+  return bodyMd
+    .replace(/```[\s\S]*?```/g, "\n")
+    .replace(/^[ \t]{0,3}(?:[-+*]|\d+[.)])[ \t]+/gm, "• ")
+    .replace(/^[ \t]{0,3}(?:#{1,6}|>)[ \t]+/gm, "")
+    .split(/(https?:\/\/[^\s<>]+)/g)
+    .map((part, i) => i % 2 ? part : part.replace(/[`*_~]/g, ""))
+    .join("")
+    .split(/\r?\n/)
+    .map(line => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n")
+    .trim();
+}
+
+function graphemes(text) {
+  return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), part => part.segment);
+}
+
+function ellipsize(ctx, text, maxWidth) {
+  const chars = graphemes(text);
+  while (chars.length && ctx.measureText(chars.join("") + "…").width > maxWidth) chars.pop();
+  return ctx.measureText("…").width <= maxWidth ? chars.join("") + "…" : "";
+}
+
+function wrapLines(ctx, text, maxWidth, maxLines) {
+  if (maxLines <= 0 || maxWidth <= 0) return [];
+  const lines = [];
+  for (const block of text.split(/\r?\n/)) {
+    let current = "";
+    for (let word of block.split(/\s+/).filter(Boolean)) {
+      const candidate = current ? current + " " + word : word;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+        continue;
+      }
+      if (current) { lines.push(current); current = ""; }
+      const url = /^https?:\/\//i.test(word);
+      while (ctx.measureText(word).width > maxWidth) {
+        const chars = graphemes(word);
+        let fit = 0;
+        while (fit < chars.length && ctx.measureText(chars.slice(0, fit + 1).join("")).width <= maxWidth) fit++;
+        // A single grapheme cannot be split safely even in a tiny viewport.
+        if (!fit) fit = 1;
+        let boundary = 0;
+        if (url) {
+          for (let i = 0; i < fit; i++) if (/[/?&#=._-]/.test(chars[i])) boundary = i + 1;
+        }
+        const end = boundary || fit;
+        lines.push(chars.slice(0, end).join(""));
+        word = chars.slice(end).join("");
+      }
+      current = word;
+    }
+    if (current) lines.push(current);
+  }
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+    lines[maxLines - 1] = ellipsize(ctx, lines[maxLines - 1], maxWidth);
+  }
+  return lines;
+}
+
+function layoutTags(ctx, tags, maxWidth) {
+  for (let count = Math.min(3, tags.length); count > 0; count--) {
+    const hidden = tags.length - count;
+    const overflow = hidden ? "+" + hidden : "";
+    const reserved = overflow ? ctx.measureText(overflow).width + 10 : 0;
+    const entries = tags.slice(0, count).map(tag => ({ ...tag }));
+    let width = entries.reduce((sum, tag) => sum + ctx.measureText(tag.text).width, 0) + (count - 1) * 10;
+    if (width + reserved > maxWidth && count === 1) {
+      entries[0].text = ellipsize(ctx, entries[0].text, maxWidth - reserved);
+      width = ctx.measureText(entries[0].text).width;
+    }
+    if (width + reserved <= maxWidth) return { entries, hidden, overflow, width: width + reserved };
+  }
+  return { entries: [], hidden: tags.length, overflow: tags.length ? "+" + tags.length : "", width: 0 };
+}
+
+function paintNoteTexture(note) {
+  textCanvas.width = NOTE * PX;
+  textCanvas.height = NOTE * PX;
+  const ctx = tctx;
+  ctx.setTransform(PX, 0, 0, PX, 0, 0);
+  ctx.clearRect(0, 0, NOTE, NOTE);
+
+  const paper = COLOR_PAPER[note.color] || COLOR_PAPER.cream;
+  // Index card: a white die-cut rim, a hairline keyline and one blue index tab.
+  const rim = 4;
+  const face = NOTE - rim * 2;
+  ctx.fillStyle = COLOR_BACK;
+  roundRect(ctx, 0, 0, NOTE, NOTE, 2);
+  ctx.fill();
+  ctx.save();
+  ctx.fillStyle = paper;
+  roundRect(ctx, rim, rim, face, face, 1);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(20,20,20,0.32)";
+  ctx.lineWidth = 1;
+  roundRect(ctx, rim + 0.5, rim + 0.5, face - 1, face - 1, 1);
+  ctx.stroke();
+  roundRect(ctx, rim, rim, face, face, 1);
+  ctx.clip();
+
+  // A trace of tooth, deterministic so a texture does not shimmer between frames.
+  let seed = 0;
+  for (const ch of note.shortId) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rand = mulberry(seed || 7);
+  ctx.fillStyle = "rgba(20,20,20,0.02)";
+  for (let i = 0; i < 90; i++) {
+    const x = rand() * NOTE;
+    const y = rand() * NOTE;
+    ctx.fillRect(x, y, 0.8 + rand() * 1.4, 0.6);
+  }
+
+  const isDone = note.status !== "open";
+  ctx.textBaseline = "top";
+
+  // Priority box and card number share the top rule.
+  if (note.priority) {
+    ctx.strokeStyle = "rgba(20,20,20,0.80)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(16.5, 16.5, 17, 16);
+    ctx.fillStyle = "#141414";
+    ctx.font = '500 10px "DM Mono", ui-monospace, monospace';
+    ctx.textAlign = "center";
+    ctx.fillText(note.priority, 25, 20);
+    ctx.textAlign = "left";
+  }
+
+  ctx.fillStyle = "rgba(111,107,98,0.95)";
+  ctx.font = '400 9px "DM Mono", ui-monospace, monospace';
+  ctx.textAlign = "right";
+  ctx.fillText("CARD " + note.shortId.toUpperCase(), NOTE - 16, 20);
+  ctx.textAlign = "left";
+
+  // Title, with the card index above it.
+  const tags = [
+    ...note.projects.map((p) => ({ text: "+" + p, project: true })),
+    ...note.contexts.map((c) => ({ text: "@" + c, project: false })),
+  ];
+  const excerpt = cleanBodyExcerpt(note.bodyMd);
+  const tagY = NOTE - 26;
+  const titleWidth = NOTE - 32;
+
+  ctx.fillStyle = "rgba(20,20,20,0.95)";
+  ctx.font = '600 19px "Spectral", "Iowan Old Style", Georgia, serif';
+  // Give the title first claim on space; the excerpt uses what remains.
+  const maxLines = 6;
+  const lines = wrapLines(ctx, note.title || "Untitled", titleWidth, maxLines);
+  let y = 46;
+  for (const line of lines) {
+    ctx.fillText(line, 16, y);
+    if (isDone) {
+      const lineWidth = ctx.measureText(line).width;
+      ctx.strokeStyle = "rgba(20,20,20,0.50)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(16, y + 10);
+      ctx.lineTo(16 + lineWidth, y + 10);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(20,20,20,0.95)";
+    }
+    y += 23;
+  }
+
+  // Body excerpt, muted below the title when vertical room allows.
+  const maxBodyBottom = tags.length ? tagY - 10 : NOTE - 18;
+  if (excerpt && y + 18 <= maxBodyBottom) {
+    ctx.fillStyle = "rgba(79,75,67,0.88)";
+    ctx.font = '400 12px "Alegreya Sans", "Avenir Next", sans-serif';
+    const availLines = Math.min(3, Math.floor((maxBodyBottom - (y + 6)) / 15.5));
+    if (availLines > 0) {
+      const bodyLines = wrapLines(ctx, excerpt, titleWidth, availLines);
+      y += 6;
+      for (const bLine of bodyLines) {
+        ctx.fillText(bLine, 16, y);
+        y += 15.5;
+      }
+    }
+  }
+
+  // Tags are underlined index entries, not pills.
+  if (tags.length) {
+    ctx.font = '400 9.5px "DM Mono", ui-monospace, monospace';
+    let x = 16;
+    const row = layoutTags(ctx, tags, NOTE - 32);
+    for (const tag of row.entries) {
+      const width = ctx.measureText(tag.text).width;
+      ctx.fillStyle = tag.project ? "#2545D8" : "#437054";
+      ctx.fillText(tag.text, x, tagY);
+      ctx.fillRect(x, tagY + 12, width, 1);
+      x += width + 10;
+    }
+    if (row.overflow) {
+      ctx.fillStyle = "#6f6b62";
+      ctx.fillText(row.overflow, x, tagY);
+    }
+  }
+
+  ctx.restore();
+
+  return textCanvas;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function mulberry(seed) {
+  return function () {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function ensureTexture(note) {
+  if (note.texture && !note.textureDirty) return;
+  const canvas = paintNoteTexture(note);
+  if (!note.texture) note.texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, note.texture);
+  // The atlas is painted top-down and aUv.y already runs top-down, so the
+  // image uploads unflipped: v = 0 is the note's top edge.
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  note.textureDirty = false;
+}
+
+/* ------------------------------- layout ---------------------------- */
+
+// Tidy explicitly arranges cards; viewport changes only adjust the camera.
+const GAP = 24;
+const CELL = NOTE + GAP;
+const MARGIN = 24;
+// The first row clears the board label printed at the top-left of the stage.
+const TOP_MARGIN = 74;
+
+function visibleRect() {
+  return {
+    x: board.pan.x,
+    y: board.pan.y,
+    w: board.viewW / board.zoom,
+    h: board.viewH / board.zoom,
+  };
+}
+
+function gridColumns() {
+  return Math.max(1, Math.floor((board.viewW / board.zoom - MARGIN * 2 + GAP) / CELL));
+}
+
+function gridRows() {
+  return Math.max(1, Math.floor((board.viewH / board.zoom - MARGIN * 2 + GAP) / CELL));
+}
+
+function slotAt(index) {
+  const columns = gridColumns();
+  return {
+    x: MARGIN + (index % columns) * CELL,
+    y: TOP_MARGIN + Math.floor(index / columns) * CELL,
+  };
+}
+
+function noteBounds(note) {
+  const half = NOTE * (Math.abs(Math.cos(note.rotation || 0)) + Math.abs(Math.sin(note.rotation || 0))) / 2;
+  return { x: note.targetX + NOTE / 2 - half, y: note.targetY + NOTE / 2 - half, size: half * 2 };
+}
+
+function fullyVisible(note) {
+  const rect = visibleRect();
+  const bounds = noteBounds(note);
+  return (
+    bounds.x >= rect.x - 1 &&
+    bounds.y >= rect.y - 1 &&
+    bounds.x + bounds.size <= rect.x + rect.w + 1 &&
+    bounds.y + bounds.size <= rect.y + rect.h + 1
+  );
+}
+
+/// First grid cell nothing else occupies, growing rows below the fold when
+/// the visible grid is already full.
+function freeSlot(ignoreId) {
+  const taken = [...board.notes.values()].filter((note) => note.id !== ignoreId && !note.dying);
+  const overlaps = (x, y) =>
+    taken.some(
+      (note) =>
+        Math.abs(note.targetX - x) < CELL * 0.5 && Math.abs(note.targetY - y) < CELL * 0.5,
+    );
+  const columns = gridColumns();
+  const rows = Math.max(gridRows(), Math.ceil((taken.length + 1) / columns) + 1);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x = board.pan.x + MARGIN + column * CELL;
+      const y = board.pan.y + TOP_MARGIN + row * CELL;
+      if (!overlaps(x, y)) return { x, y };
+    }
+  }
+  return { x: board.pan.x + MARGIN, y: board.pan.y + TOP_MARGIN + rows * CELL };
+}
+
+function scrollIntoView(note) {
+  const rect = visibleRect();
+  const b = noteBounds(note);
+  // Centre an oversized card rather than oscillating between opposite edges.
+  const reveal = (start, size, pan, extent, before, after) =>
+    start >= pan && start + size <= pan + extent ? pan
+    : size + before + after > extent
+      ? start + size / 2 - extent / 2
+      : Math.min(start - before, Math.max(pan, start + size - extent + after));
+  board.pan.x = reveal(b.x, b.size, rect.x, rect.w, MARGIN, MARGIN);
+  board.pan.y = reveal(b.y, b.size, rect.y, rect.h, TOP_MARGIN, MARGIN);
+}
+
+function overlapsExisting(note) {
+  for (const other of board.notes.values()) {
+    if (other.id === note.id || other.dying) continue;
+    if (
+      Math.abs(other.targetX - note.targetX) < CELL * 0.5 &&
+      Math.abs(other.targetY - note.targetY) < CELL * 0.5
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Put a freshly created note on the board instead of wherever its stored
+/// coordinates happen to fall.
+function placeNewNote(note) {
+  if (!note || (fullyVisible(note) && !overlapsExisting(note))) return;
+  const slot = freeSlot(note.id);
+  note.x = slot.x;
+  note.y = slot.y;
+  note.targetX = slot.x;
+  note.targetY = slot.y;
+  scrollIntoView(note);
+  post({ type: "move_note", id: note.id, x: slot.x, y: slot.y });
+}
+
+function reflow() {
+  const notes = board.order
+    .map((id) => board.notes.get(id))
+    .filter((note) => note && !note.dying);
+  if (!notes.length) return;
+  const moved = [];
+  notes.forEach((note, index) => {
+    const slot = slotAt(index);
+    if (Math.abs(note.targetX - slot.x) < 0.5 && Math.abs(note.targetY - slot.y) < 0.5) return;
+    note.targetX = slot.x;
+    note.targetY = slot.y;
+    if (!note.dragging) {
+      note.x = slot.x;
+      note.y = slot.y;
+    }
+    moved.push({ id: note.id, x: slot.x, y: slot.y });
+  });
+  if (moved.length) post({ type: "layout_notes", positions: moved });
+}
+
+/* ------------------------------ camera ----------------------------- */
+
+function panBy(dx, dy) {
+  board.pan.x += dx;
+  board.pan.y += dy;
+  wake();
+}
+
+function zoomBy(factor) {
+  const next = clamp(board.zoom * factor, 0.45, 2.4);
+  // Keep the centre of the view fixed while the scale changes.
+  const centreX = board.pan.x + board.viewW / (2 * board.zoom);
+  const centreY = board.pan.y + board.viewH / (2 * board.zoom);
+  board.zoom = next;
+  board.pan.x = centreX - board.viewW / (2 * next);
+  board.pan.y = centreY - board.viewH / (2 * next);
+  wake();
+}
+
+function centreOnNotes() {
+  const notes = [...board.notes.values()].filter((note) => !note.dying);
+  if (!notes.length) {
+    board.pan.x = 0;
+    board.pan.y = 0;
+    wake();
+    return;
+  }
+  const left = Math.min(...notes.map((note) => note.targetX));
+  const top = Math.min(...notes.map((note) => note.targetY));
+  const right = Math.max(...notes.map((note) => note.targetX + NOTE));
+  const bottom = Math.max(...notes.map((note) => note.targetY + NOTE));
+  board.pan.x = left - (board.viewW / board.zoom - (right - left)) / 2;
+  board.pan.y = top - (board.viewH / board.zoom - (bottom - top)) / 2;
+  wake();
+}
+
+/* ---------------------------- interaction -------------------------- */
+
+const pointer = { x: 0, y: 0, down: false, moved: false, id: null };
+
+function toBoard(clientX, clientY) {
+  // Invert the render transform: screen = (board - pan) * zoom, measured from
+  // the canvas rectangle so a future inset canvas keeps hit testing honest.
+  const rect = CANVAS.getBoundingClientRect();
+  return {
+    x: (clientX - rect.left) / board.zoom + board.pan.x,
+    y: (clientY - rect.top) / board.zoom + board.pan.y,
+  };
+}
+
+function noteLocalPoint(note, x, y) {
+  const dx = x - note.x - NOTE / 2;
+  const dy = y - note.y - NOTE / 2;
+  const c = Math.cos(note.rotation);
+  const s = Math.sin(note.rotation);
+  return { x: dx * c + dy * s + NOTE / 2, y: -dx * s + dy * c + NOTE / 2 };
+}
+
+function insideSticker(p) {
+  const dx = Math.max(Math.abs(p.x - NOTE / 2) - (NOTE / 2 - 6), 0);
+  const dy = Math.max(Math.abs(p.y - NOTE / 2) - (NOTE / 2 - 6), 0);
+  return dx * dx + dy * dy <= 36;
+}
+
+function edgeGrab(p) {
+  if (!insideSticker(p)) return null;
+  const distances = [p.x, NOTE - p.x, p.y, NOTE - p.y];
+  const edge = distances.indexOf(Math.min(...distances));
+  if (distances[edge] > 18) return null;
+  const origin = { x: clamp(p.x, 6, NOTE - 6), y: clamp(p.y, 6, NOTE - 6) };
+  if (edge < 2) origin.x = edge === 0 ? 0 : NOTE;
+  else origin.y = edge === 2 ? 0 : NOTE;
+  const dx = NOTE / 2 - origin.x;
+  const dy = NOTE / 2 - origin.y;
+  const length = Math.hypot(dx, dy);
+  return { origin, inward: { x: dx / length, y: dy / length } };
+}
+
+function peelSpan(grab, fold) {
+  return Math.max(1, grab.x * fold.x + grab.y * fold.y
+    - NOTE * (Math.min(0, fold.x) + Math.min(0, fold.y)));
+}
+
+function curlRadius(depth) {
+  return Math.min(NOTE * 0.12, Math.max(0.01, depth / 1.25));
+}
+
+function projectedPull(depth) {
+  const radius = curlRadius(depth);
+  const arc = Math.min(depth / radius, Math.PI);
+  return depth - radius * Math.sin(arc) + Math.max(0, depth - Math.PI * radius);
+}
+
+function curlForDistance(distance, span) {
+  let lo = 0;
+  let hi = span;
+  for (let i = 0; i < 18; i++) {
+    const depth = (lo + hi) / 2;
+    if (projectedPull(depth) < distance) lo = depth;
+    else hi = depth;
+  }
+  return distance <= 0 ? 0 : (lo + hi) / (2 * span);
+}
+
+function hitTest(x, y) {
+  for (let i = board.order.length - 1; i >= 0; i--) {
+    const note = board.notes.get(board.order[i]);
+    if (!note || note.dying) continue;
+    if (insideSticker(noteLocalPoint(note, x, y))) return note;
+  }
+  return null;
+}
+
+function setCursor(cursor) {
+  if (document.body.style.cursor !== cursor) document.body.style.cursor = cursor;
+}
+
+function isDone(note) {
+  return note.status === "done" || note.status === "archived";
+}
+
+CANVAS.addEventListener("pointerdown", (event) => {
+  if (board.drag || pointer.down || event.isPrimary === false || event.button > 0) return;
+  // A gesture without capture can strand a held card outside this canvas.
+  try { CANVAS.setPointerCapture(event.pointerId); } catch (_) { return; }
+  wake();
+  const p = toBoard(event.clientX, event.clientY);
+  const note = hitTest(p.x, p.y);
+  pointer.down = true;
+  pointer.startX = event.clientX;
+  pointer.startY = event.clientY;
+  pointer.moved = false;
+  pointer.id = note ? note.id : null;
+  pointer.pointerId = event.pointerId;
+
+  if (!note) {
+    board.drag = { mode: "pan", startX: event.clientX, startY: event.clientY, panX: board.pan.x, panY: board.pan.y };
+    setCursor("grabbing");
+    return;
+  }
+
+  board.selectedId = note.id;
+  board.drag = { mode: "idle", note, startX: p.x, startY: p.y, originX: note.x, originY: note.y, startPeel: note.peel };
+
+  // Grab the actual rotated die-cut boundary; the interior still moves the note.
+  const local = noteLocalPoint(note, p.x, p.y);
+  const edge = edgeGrab(local);
+  if (edge) {
+    board.drag.mode = "peel";
+    board.drag.localStart = local;
+    board.drag.inward = edge.inward;
+    note.grab = edge.origin;
+    note.fold = { x: -edge.inward.x, y: -edge.inward.y };
+    note.peel = note.peelTarget = 0;
+    note.peelVelocity = 0;
+    note.dragging = true;
+    setCursor("grabbing");
+  }
+});
+
+CANVAS.addEventListener("pointermove", (event) => {
+  if (pointer.down && event.pointerId !== pointer.pointerId) return;
+  wake();
+  const p = toBoard(event.clientX, event.clientY);
+  if (pointer.down && Math.hypot(event.clientX - pointer.startX, event.clientY - pointer.startY) > 4) pointer.moved = true;
+
+  if (board.drag) {
+    if (board.drag.mode === "pan") {
+      // A screen-space drag moves the board by the same screen distance at
+      // every zoom level.
+      board.pan.x = board.drag.panX - (event.clientX - board.drag.startX) / board.zoom;
+      board.pan.y = board.drag.panY - (event.clientY - board.drag.startY) / board.zoom;
+      board.pan.x = Math.max(-2000, board.pan.x);
+      board.pan.y = Math.max(-2000, board.pan.y);
+      return;
+    }
+    const note = board.drag.note;
+    if (board.drag.mode === "peel") {
+      const local = noteLocalPoint(note, p.x, p.y);
+      const dx = local.x - board.drag.localStart.x;
+      const dy = local.y - board.drag.localStart.y;
+      const inward = board.drag.inward;
+      const distance = Math.hypot(dx, dy);
+      // Pulling outward reattaches, never tears off a sticker by accident.
+      if (dx * inward.x + dy * inward.y <= 0) {
+        note.peelTarget = 0;
+        return;
+      }
+      if (distance > 3) {
+        const x = note.fold.x * 0.65 - dx / distance * 0.35;
+        const y = note.fold.y * 0.65 - dy / distance * 0.35;
+        const length = Math.hypot(x, y);
+        note.fold = { x: x / length, y: y / length };
+      }
+      const pull = Math.max(0, -dx * note.fold.x - dy * note.fold.y);
+      note.peelTarget = curlForDistance(pull, peelSpan(note.grab, note.fold));
+      note.peel = note.peelTarget;
+      note.peelVelocity = 0;
+    } else {
+      const dx = p.x - board.drag.startX;
+      const dy = p.y - board.drag.startY;
+      if (board.drag.mode === "idle" && pointer.moved) {
+        board.drag.mode = "move";
+        setCursor("grabbing");
+      }
+      // Movement runs on every event once the gesture has become a move;
+      // checking `mode === "idle"` here would stop after the first pixel.
+      if (board.drag.mode === "move") {
+        note.x = clamp(board.drag.originX + dx, 8, 6000);
+        note.y = clamp(board.drag.originY + dy, 8, 6000);
+        note.targetX = note.x;
+        note.targetY = note.y;
+      }
+    }
+    return;
+  }
+
+  const note = hitTest(p.x, p.y);
+  const edge = note && edgeGrab(noteLocalPoint(note, p.x, p.y));
+  board.hoverId = edge ? note.id : null;
+  if (note) {
+    if (edge && note.peel < 0.005) {
+      note.grab = edge.origin;
+      note.fold = { x: -edge.inward.x, y: -edge.inward.y };
+    }
+    setCursor(edge ? "grab" : "default");
+  } else {
+    setCursor("default");
+  }
+});
+
+function endPointer(event) {
+  if (event && event.pointerId !== undefined && pointer.pointerId != null &&
+      event.pointerId !== pointer.pointerId) return;
+  wake();
+  if (!board.drag) {
+    pointer.down = false;
+    pointer.pointerId = null;
+    return;
+  }
+  const drag = board.drag;
+  if (event && Number.isFinite(event.clientX) && Number.isFinite(event.clientY) &&
+      Math.hypot(event.clientX - pointer.startX, event.clientY - pointer.startY) > 4) pointer.moved = true;
+  const cancelled = (event && event.type === "pointercancel") ||
+    (drag.note && (board.notes.get(drag.note.id) !== drag.note || drag.note.dying));
+  const pointerId = pointer.pointerId;
+  board.drag = null;
+  board.hoverId = null;
+  pointer.down = false;
+  pointer.pointerId = null;
+  setCursor("default");
+
+  if (cancelled) {
+    // A cancelled gesture is not a release: put the note back where it was
+    // and do not persist an accidental half-drag.
+    if (drag.mode === "move") {
+      const note = drag.note;
+      note.x = drag.originX;
+      note.y = drag.originY;
+      note.targetX = drag.originX;
+      note.targetY = drag.originY;
+      note.peelTarget = 0;
+    } else if (drag.mode === "peel") {
+      drag.note.dragging = false;
+      drag.note.peelTarget = 0;
+    }
+  } else if (drag.mode === "peel") {
+    const note = drag.note;
+    note.dragging = false;
+    if (note.peelTarget >= 0.92 && !isDone(note)) {
+      completeNote(note);
+    } else {
+      note.peelTarget = 0;
+      if (!pointer.moved) post({ type: "select_note", id: note.id, short_id: note.shortId });
+    }
+  } else if (drag.mode === "move") {
+    const note = drag.note;
+    note.peelTarget = 0;
+    post({
+      type: "move_note",
+      id: note.id,
+      short_id: note.shortId,
+      x: Math.round(note.x),
+      y: Math.round(note.y),
+    });
+  } else if (drag.mode === "idle" && !pointer.moved) {
+    post({ type: "select_note", id: drag.note.id, short_id: drag.note.shortId });
+  }
+  if (pointerId != null) {
+    try { CANVAS.releasePointerCapture(pointerId); } catch (_) {}
+  }
+}
+
+CANVAS.addEventListener("pointerup", endPointer);
+CANVAS.addEventListener("pointercancel", endPointer);
+CANVAS.addEventListener("lostpointercapture", (event) =>
+  endPointer({ type: "pointercancel", pointerId: event.pointerId }));
+CANVAS.addEventListener("pointerleave", () => { board.hoverId = null; wake(); });
+window.addEventListener("blur", () => endPointer({ type: "pointercancel" }));
+
+CANVAS.addEventListener("dblclick", (event) => {
+  wake();
+  const p = toBoard(event.clientX, event.clientY);
+  if (!hitTest(p.x, p.y)) {
+    post({ type: "create_note_at", x: Math.round(p.x), y: Math.round(p.y) });
+  }
+});
+
+CANVAS.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  wake();
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    const p = toBoard(event.clientX, event.clientY);
+    const next = clamp(board.zoom * Math.exp(-event.deltaY * 0.0025), 0.45, 2.4);
+    // Keep the board point under the cursor fixed on screen.
+    board.pan.x = p.x - (p.x - board.pan.x) * (board.zoom / next);
+    board.pan.y = p.y - (p.y - board.pan.y) * (board.zoom / next);
+    board.zoom = next;
+  } else {
+    board.pan.x += event.deltaX / board.zoom;
+    board.pan.y += event.deltaY / board.zoom;
+  }
+}, { passive: false });
+
+CANVAS.addEventListener("contextmenu", (event) => event.preventDefault());
+
+function completeNote(note, notifyHost = true) {
+  if (note.completed) return;
+  if (notifyHost && !post({ type: "peel_complete", id: note.id, short_id: note.shortId })) {
+    note.dragging = false;
+    note.peelTarget = 0;
+    wake();
+    return;
+  }
+  if (board.drag && board.drag.note === note) endPointer({ type: "pointercancel" });
+  note.completed = true;
+  const cx = note.x + NOTE / 2;
+  const cy = note.y + NOTE / 2;
+  burst(cx, cy, 110);
+  ripple(cx, cy, 1.35);
+  note.dying = true;
+  note.peelTarget = 1;
+  note.status = "done";
+  note.textureDirty = true;
+  wake();
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function post(message) {
+  try {
+    if (window.ipc && typeof window.ipc.postMessage === "function") {
+      window.ipc.postMessage(JSON.stringify(message));
+    } else if (window.BoardHost && typeof window.BoardHost.receive === "function") {
+      window.BoardHost.receive(JSON.stringify(message));
+    } else {
+      throw new Error("Host bridge unavailable");
+    }
+    BOARD_ERROR.hidden = true;
+    return true;
+  } catch (_) {
+    BOARD_ERROR.textContent = "Could not reach Board. Your note is unchanged; try again.";
+    BOARD_ERROR.hidden = false;
+    return false;
+  }
+}
+
+/* ------------------------------- loop ------------------------------ */
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const width = Math.max(1, Math.floor(window.innerWidth * dpr));
+  const height = Math.max(1, Math.floor(window.innerHeight * dpr));
+  if (CANVAS.width !== width || CANVAS.height !== height) {
+    CANVAS.width = width;
+    CANVAS.height = height;
+  }
+  board.viewW = window.innerWidth;
+  board.viewH = window.innerHeight;
+  board.dpr = dpr;
+}
+
+function handleResize() {
+  const selected = board.notes.get(board.selectedId);
+  const wasVisible = selected && !selected.dying && fullyVisible(selected);
+  const oldW = board.viewW, oldH = board.viewH;
+  resize();
+  // Only protect a selection the user was already looking at. Never chase a
+  // card they panned away from, interrupt a gesture, or reflow stored positions.
+  if (wasVisible && !board.drag &&
+      (board.viewW < oldW || board.viewH < oldH) && !fullyVisible(selected)) {
+    scrollIntoView(selected);
+  }
+  wake();
+}
+
+window.addEventListener("resize", handleResize);
+resize();
+
+function step(dt) {
+  board.time += dt;
+  const spring = 210;
+  const damping = 26;
+
+  // Retire ripples once their shader age is over; otherwise the renderer
+  // would consider the board active forever.
+  board.ripples = board.ripples.filter((ripple) => board.time - ripple.t < 2.6);
+
+  for (const note of board.notes.values()) {
+    // Glide to new coordinates with a critically damped feel.
+    const ease = REDUCED_MOTION ? 1 : 1 - Math.exp(-dt * 16);
+    note.x += (note.targetX - note.x) * ease;
+    note.y += (note.targetY - note.y) * ease;
+
+    if (REDUCED_MOTION) {
+      note.peel = note.peelTarget;
+      note.peelVelocity = 0;
+    } else {
+      // Damped return after release; direct inward dragging stays pointer-coupled.
+      const acceleration = (note.peelTarget - note.peel) * spring - note.peelVelocity * damping;
+      note.peelVelocity += acceleration * dt;
+      note.peel += note.peelVelocity * dt;
+      if (note.peel < 0) { note.peel = 0; note.peelVelocity = 0; }
+      if (note.peel > 1) { note.peel = 1; note.peelVelocity = 0; }
+    }
+
+    const eased = REDUCED_MOTION ? 1 : 1 - Math.exp(-dt * 9);
+    note.appear += (note.appearTarget - note.appear) * eased;
+    const hoverTarget = board.hoverId === note.id && !note.dragging ? 1 : 0;
+    note.hover += (hoverTarget - note.hover) * (REDUCED_MOTION ? 1 : 1 - Math.exp(-dt * 14));
+    const selectedTarget = board.selectedId === note.id ? 1 : 0;
+    note.selected +=
+      (selectedTarget - note.selected) * (REDUCED_MOTION ? 1 : 1 - Math.exp(-dt * 12));
+
+    if (!note.dragging && note.hover > 0.05) {
+      note.peelTarget = Math.max(note.peelTarget, 0.035 * note.hover);
+    } else if (!note.dragging && !note.completed && note.hover <= 0.05) {
+      if (note.peelTarget < 0.2) note.peelTarget = 0;
+    }
+
+    if (note.dying) {
+      note.opacity -= REDUCED_MOTION ? 1 : dt * 2.6;
+      if (note.opacity <= 0) {
+        note.appear = 0;
+      }
+    }
+  }
+
+  // Remove fully dissolved notes.
+  for (const [id, note] of board.notes) {
+    if (note.dying && note.opacity <= 0) removeNote(id);
+  }
+
+  for (let i = board.particles.length - 1; i >= 0; i--) {
+    const p = board.particles[i];
+    p.age += dt;
+    if (p.age >= p.life) { board.particles.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    p.vx *= 1 - dt * 2.2;
+    p.vy *= 1 - dt * 2.2;
+    p.vz -= 150 * dt;
+    if (p.z < 0) { p.z = 0; p.vz *= -0.28; }
+  }
+
+  EMPTY.classList.toggle("show", board.synced && board.notes.size === 0);
+}
+
+function draw() {
+  gl.viewport(0, 0, CANVAS.width, CANVAS.height);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.DEPTH_TEST);
+  gl.useProgram(bgProgram);
+
+  gl.uniform2f(bgU.uRes, board.viewW, board.viewH);
+  gl.uniform1f(bgU.uDpr, board.dpr);
+  gl.uniform1f(bgU.uTime, board.time);
+  gl.uniform2f(bgU.uPan, board.pan.x, board.pan.y);
+  const ripples = new Float32Array(MAX_RIPPLES * 4);
+  const active = board.ripples.slice(-MAX_RIPPLES);
+  for (let i = 0; i < active.length; i++) {
+    const r = active[i];
+    ripples[i * 4] = r.x;
+    ripples[i * 4 + 1] = r.y;
+    ripples[i * 4 + 2] = r.t;
+    ripples[i * 4 + 3] = r.strength;
+  }
+  gl.uniform4fv(bgU.uRipples, ripples);
+  gl.uniform1i(bgU.uRippleCount, active.length);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // Fridgie mobile: reveal the actual paper edges, not a second desktop grid.
+  if (board.review) {
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.useProgram(noteProgram);
+  gl.bindVertexArray(noteVao);
+
+  gl.uniform2f(noteU.uRes, board.viewW, board.viewH);
+  gl.uniform2f(noteU.uPan, board.pan.x, board.pan.y);
+  gl.uniform1f(noteU.uZoom, board.zoom);
+  gl.uniform1f(noteU.uDpr, board.dpr);
+  gl.uniform1f(noteU.uTime, board.time);
+  gl.uniform2f(noteU.uSize, NOTE, NOTE);
+  gl.uniform3f(noteU.uInk, INK[0], INK[1], INK[2]);
+  gl.uniform3f(noteU.uBackPaper, 251 / 255, 250 / 255, 246 / 255);
+  gl.uniform2f(noteU.uTextureSize, NOTE * PX, NOTE * PX);
+
+  // Shadows first so notes always paint over every shadow. They are flat
+  // members of the board, not occluders: writing depth here would clip the
+  // note whose breathing motion lifts it above z = 0.
+  gl.disable(gl.DEPTH_TEST);
+  for (const id of board.order) {
+    const note = board.notes.get(id);
+    if (!note || note.appear < 0.01 || !isVisible(note)) continue;
+    drawNote(note, true);
+  }
+  gl.enable(gl.DEPTH_TEST);
+  for (const id of board.order) {
+    const note = board.notes.get(id);
+    if (!note || note.appear < 0.01 || !isVisible(note)) continue;
+    drawNote(note, false);
+  }
+
+  drawParticles();
+  gl.bindVertexArray(null);
+}
+
+function drawNote(note, shadow) {
+  ensureTexture(note);
+  const peel = clamp(note.peel, 0, 1);
+  const span = peelSpan(note.grab, note.fold);
+
+  gl.uniform1f(noteU.uShadow, shadow ? 1 : 0);
+  gl.uniform1f(noteU.uPeel, peel);
+  gl.uniform1f(noteU.uRadius, curlRadius(peel * span));
+  gl.uniform1f(noteU.uSpan, span);
+  gl.uniform2f(noteU.uOrigin, note.x, note.y);
+  gl.uniform1f(noteU.uRotation, note.rotation);
+  gl.uniform2f(noteU.uCorner, note.grab.x / NOTE, note.grab.y / NOTE);
+  gl.uniform2f(noteU.uFold, note.fold.x, note.fold.y);
+  gl.uniform1f(noteU.uSelected, note.selected);
+  gl.uniform1f(noteU.uSeed, (note.shortId.charCodeAt(0) || 0) + (note.shortId.charCodeAt(1) || 0));
+
+  if (shadow) {
+    // Bounded soft projection samples. Spread grows with the deformed height.
+    for (let i = 0; i < 13; i++) {
+      const angle = i * 2.399963;
+      const radius = i ? Math.sqrt(i / 12) * 1.5 : 0;
+      gl.uniform2f(noteU.uShadowOffset, Math.cos(angle) * radius, Math.sin(angle) * radius);
+      gl.uniform1f(noteU.uOpacity, (i ? 0.075 : 0.10) * note.appear * note.opacity);
+      gl.drawElements(gl.TRIANGLES, GRID * GRID * 6, gl.UNSIGNED_SHORT, 0);
+    }
+    return;
+  }
+
+  gl.uniform1f(noteU.uOpacity, note.appear * note.opacity);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, note.texture);
+  gl.uniform1i(noteU.uTexture, 0);
+  gl.drawElements(gl.TRIANGLES, GRID * GRID * 6, gl.UNSIGNED_SHORT, 0);
+}
+
+function drawParticles() {
+  if (!board.particles.length) return;
+  gl.useProgram(particleProgram);
+  gl.bindVertexArray(particleVao);
+  gl.uniform2f(particleU.uRes, board.viewW, board.viewH);
+  gl.uniform2f(particleU.uPan, board.pan.x, board.pan.y);
+  gl.uniform1f(particleU.uZoom, board.zoom);
+  gl.uniform1f(particleU.uDpr, board.dpr);
+
+  const data = new Float32Array(board.particles.length * 8);
+  let offset = 0;
+  for (const p of board.particles) {
+    const t = 1 - p.age / p.life;
+    data[offset++] = p.x;
+    data[offset++] = p.y;
+    data[offset++] = p.z;
+    data[offset++] = p.color[0];
+    data[offset++] = p.color[1];
+    data[offset++] = p.color[2];
+    data[offset++] = p.color[3] * Math.min(1, t * 2.2);
+    data[offset++] = p.size * (0.6 + t * 0.7);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, particleVbo);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+  gl.drawArrays(gl.POINTS, 0, board.particles.length);
+  gl.enable(gl.DEPTH_TEST);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+}
+
+function isVisible(note) {
+  const margin = NOTE + 120;
+  const x = (note.x - board.pan.x) * board.zoom;
+  const y = (note.y - board.pan.y) * board.zoom;
+  const size = NOTE * board.zoom;
+  return x + size > -margin && x < board.viewW + margin &&
+    y + size > -margin && y < board.viewH + margin;
+}
+
+/// True when anything visible is still moving. A settled board skips both the
+/// simulation and the draw pass until input or a host update wakes it.
+function needsFrame() {
+  if (board.dirty || board.drag) return true;
+  if (REDUCED_MOTION) return false;
+  if (board.particles.length || board.ripples.length) return true;
+  for (const note of board.notes.values()) {
+    if (Math.abs(note.targetX - note.x) > 0.05 || Math.abs(note.targetY - note.y) > 0.05) return true;
+    if (Math.abs(note.peelTarget - note.peel) > 0.001 || Math.abs(note.peelVelocity) > 0.001) return true;
+    if (Math.abs(note.appearTarget - note.appear) > 0.001) return true;
+    if (note.dying) return true;
+    const hoverTarget = board.hoverId === note.id && !note.dragging ? 1 : 0;
+    if (Math.abs(hoverTarget - note.hover) > 0.001) return true;
+    const selectedTarget = board.selectedId === note.id ? 1 : 0;
+    if (Math.abs(selectedTarget - note.selected) > 0.001) return true;
+  }
+  return false;
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  updateHud();
+  if (needsFrame()) {
+    board.frames++;
+    step(dt);
+    draw();
+    board.dirty = false;
+  }
+  if (now - board.fpsWindow > 1000) {
+    board.fps = Math.round((board.frames * 1000) / (now - board.fpsWindow));
+    board.frames = 0;
+    board.fpsWindow = now;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Canvas text is baked into note textures, so repaint once the bundled faces
+// are available rather than leaving the first cards in a fallback face.
+if (document.fonts && document.fonts.load) {
+  Promise.all([
+    document.fonts.load('600 19px "Spectral"'),
+    document.fonts.load('400 12px "Alegreya Sans"'),
+    document.fonts.load('400 9px "DM Mono"'),
+  ])
+    .then(() => {
+      for (const note of board.notes.values()) note.textureDirty = true;
+      wake();
+    })
+    .catch(() => {});
+}
+
+/* --------------------------- host bridge --------------------------- */
+
+function parseMessage(message) {
+  if (typeof message === "string") {
+    try { return JSON.parse(message); } catch (_) { return null; }
+  }
+  return message || null;
+}
+
+function dispatch(raw) {
+  const message = parseMessage(raw);
+  if (!message || typeof message.type !== "string") return;
+  wake();
+
+  switch (message.type) {
+    case "sync":
+    case "sync_all": {
+      board.filterLabel = message.filter_label || "";
+      board.synced = true;
+      const keep = new Set();
+      for (const item of message.items || []) {
+        keep.add(item.id);
+        upsert(item, false);
+      }
+      for (const id of [...board.notes.keys()]) {
+        if (!keep.has(id)) removeNote(id);
+      }
+      if ("selected_id" in message) {
+        board.selectedId =
+          message.selected_id && keep.has(message.selected_id)
+            ? message.selected_id
+            : null;
+      }
+      updateEmpty();
+      break;
+    }
+    case "created":
+    case "item_created": {
+      const item = message.item;
+      if (!item) break;
+      const note = upsert(item, true);
+      placeNewNote(note);
+      ripple(note.x + NOTE / 2, note.y + NOTE / 2, 1.1);
+      break;
+    }
+    case "updated":
+    case "item_updated": {
+      const item = message.item;
+      if (!item) break;
+      upsert(item, true);
+      break;
+    }
+    case "completed":
+    case "item_completed": {
+      const note = board.notes.get(message.id) ||
+        [...board.notes.values()].find((n) => n.shortId === message.short_id);
+      if (note) completeNote(note, false);
+      else if (message.short_id) {
+        ripple(
+          board.viewW / (2 * board.zoom) + board.pan.x,
+          board.viewH / (2 * board.zoom) + board.pan.y,
+          0.8,
+        );
+      }
+      break;
+    }
+    case "deleted":
+    case "item_deleted": {
+      const note = board.notes.get(message.id) ||
+        [...board.notes.values()].find((n) => n.shortId === message.short_id);
+      if (note) {
+        if (board.drag && board.drag.note === note) endPointer({ type: "pointercancel" });
+        note.dying = true;
+        note.peelTarget = 1;
+        ripple(note.x + NOTE / 2, note.y + NOTE / 2, 0.9);
+      }
+      break;
+    }
+    case "select": {
+      const note = board.notes.get(message.id) ||
+        [...board.notes.values()].find((n) => n.shortId === message.short_id);
+      board.selectedId = note ? note.id : null;
+      if (note && !board.drag && !fullyVisible(note)) {
+        scrollIntoView(note);
+      }
+      wake();
+      break;
+    }
+    case "focus": {
+      if (message.id) centerOn(board.notes.get(message.id));
+      break;
+    }
+    case "camera": {
+      if (message.action === "pan") panBy(message.dx || 0, message.dy || 0);
+      else if (message.action === "zoom") zoomBy(message.factor || 1);
+      else if (message.action === "reset") {
+        board.zoom = 1;
+        board.pan.x = 0;
+        board.pan.y = 0;
+        wake();
+      } else if (message.action === "centre") centreOnNotes();
+      break;
+    }
+    case "reflow":
+    case "layout_notes": {
+      board.pan.x = 0;
+      board.pan.y = 0;
+      reflow();
+      break;
+    }
+    case "viewport": {
+      if (typeof message.zoom === "number") board.zoom = clamp(message.zoom, 0.45, 2.4);
+      if (typeof message.pan_x === "number") board.pan.x = message.pan_x;
+      if (typeof message.pan_y === "number") board.pan.y = message.pan_y;
+      break;
+    }
+  }
+}
+
+function centerOn(note) {
+  if (!note) return;
+  // Pan is in board units; the viewport is in screen units.
+  board.pan.x = note.x + NOTE / 2 - board.viewW / (2 * board.zoom);
+  board.pan.y = note.y + NOTE / 2 - board.viewH / (2 * board.zoom);
+  wake();
+}
+
+// Keyboard camera control for when the board itself has focus.
+window.addEventListener("keydown", (event) => {
+  if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
+  const step = 96;
+  let handled = true;
+  switch (event.key) {
+    case "ArrowLeft": panBy(-step, 0); break;
+    case "ArrowRight": panBy(step, 0); break;
+    case "ArrowUp": panBy(0, -step); break;
+    case "ArrowDown": panBy(0, step); break;
+    case "+": case "=": zoomBy(1.12); break;
+    case "-": case "_": zoomBy(1 / 1.12); break;
+    case "0": board.zoom = 1; board.pan.x = 0; board.pan.y = 0; wake(); break;
+    default: handled = false;
+  }
+  if (handled) event.preventDefault();
+});
+
+CANVAS.addEventListener("webglcontextlost", (event) => {
+  event.preventDefault();
+  endPointer({ type: "pointercancel" });
+  boardUnavailable("The board renderer was interrupted.");
+});
+
+window.Board = {
+  dispatch,
+  focus(id) { dispatch({ type: "focus", id }); },
+  // Read-only view of the card the app has selected. It arrives from the host
+  // in the sync payload, so a QA pass can assert keyboard selection changes
+  // without reading pixels off the canvas.
+  selected() { return board.selectedId; },
+  stats() {
+    return {
+      fps: board.fps,
+      notes: board.notes.size,
+      zoom: board.zoom,
+      pan: { x: Math.round(board.pan.x), y: Math.round(board.pan.y) },
+    };
+  },
+};
+post({ type: "ready" });
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "date": "2026-10-31",
+  "result": "passed",
+  "level": "runtime",
+  "checks": [
+    "Repeatable read-only Board SQLite v2 migration; exact content/status/layout/count/timestamps; source hash unchanged",
+    "Older Board schema v1 without deleted_at migrates exactly with null tombstones",
+    "Concurrent and repeat imports deduplicate atomically; no duplicated cards or change sequence",
+    "0600 logical backup exported and restored to a separate isolated board with exact roundtrip parity",
+    "Changed existing-ID import rejected atomically; unknown schema rejected; existing data retained",
+    "Repeated old migration cannot overwrite newer recovery or reset revisions"
+  ],
+  "source": "Generated synthetic SQLite only; no user database accessed"
+}

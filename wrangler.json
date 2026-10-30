@@ -1,0 +1,9 @@
+{
+  "name": "fridgie",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-30",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "vars": { "BOARD_NAME": "Fridgie" },
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }]
+}

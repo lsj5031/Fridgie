@@ -1,0 +1,10 @@
+{
+  "result": "passed",
+  "level": "build",
+  "checks": [
+    "Distinct manifest names and IDs",
+    "Distinct generated icons",
+    "Configured HTML title"
+  ],
+  "cloudDeployment": "not_run"
+}
