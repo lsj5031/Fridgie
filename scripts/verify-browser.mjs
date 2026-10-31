@@ -60,11 +60,13 @@ try {
   await shot("mobile-rest");
   pass("Rendered Solid 2 phone stack; fragment cleared; cookie inaccessible to JS; real WebGL iframe initialized");
   const before = await board();
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("dialog", { name: "Card details" }).getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("dialog", { name: "Edit card" }).waitFor();
   assert.match(await page.locator("textarea[name=body]").inputValue(), /Oat milk/);
   await shot("mobile-editor");
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Close details", exact: true }).click();
   assert.deepEqual(await board(), before);
   pass("Tap opens Solid editor; Escape cancels without a mutation");
   await swipe(55, "tear-subthreshold");
@@ -85,7 +87,7 @@ try {
   await title("A little herb garden");
   await page.waitForFunction(async () => (await (await fetch("/api/board")).json()).items.find((c) => c.id === "fixture-01").status === "done");
   await shot("right-complete");
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.locator(".undo").getByRole("button", { name: /^Undo / }).click();
   await title("Get groceries");
   await page.waitForFunction(async () => (await (await fetch("/api/board")).json()).items.find((c) => c.id === "fixture-01").status === "open");
   pass("Progressive original curl shader completes right swipe; short undo restores pending and review identity");
@@ -94,8 +96,8 @@ try {
   const afterLater = (await board()).find((card) => card.id === "fixture-01");
   assert.equal(afterLater.status, "open"); assert.equal(afterLater.metadata.due, "later");
   assert.equal(afterLater.pos_x, before[0].pos_x); assert.equal(afterLater.pos_y, before[0].pos_y);
-  for (let i = 0; i < 6 && await page.getByRole("button", { name: "Later in this pass" }).isVisible(); i++) {
-    await page.getByRole("button", { name: "Later in this pass" }).click();
+  for (let i = 0; i < 6 && await page.getByRole("button", { name: "Next card", exact: true }).isVisible(); i++) {
+    await page.getByRole("button", { name: "Next card", exact: true }).click();
     await page.waitForTimeout(100);
   }
   await page.getByText("Pass complete.", { exact: true }).waitFor();
@@ -140,13 +142,15 @@ try {
   pass("IndexedDB durable outbox and real offline shell survive offline save/reload; reconnect drains once");
   await page.getByRole("searchbox", { name: "Search cards" }).fill("Get groceries");
   await title("Get groceries");
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("dialog", { name: "Card details" }).getByRole("button", { name: "Edit", exact: true }).click();
   const current = (await board()).find((card) => card.id === "fixture-01");
   await send("edit", current.id, current.rev, { title: "Get groceries +home", body_md: "Remote body wins this revision." });
   await page.locator("textarea[name=body]").fill("My body is not silently lost.");
   await page.getByRole("button", { name: "Save card", exact: true }).click();
   await page.getByRole("button", { name: /saved conflict drafts/ }).waitFor();
   assert.equal((await board()).find((card) => card.id === current.id).body_md, "Remote body wins this revision.");
+  await page.getByRole("button", { name: "Close details", exact: true }).click();
   await page.getByRole("button", { name: /saved conflict drafts/ }).click();
   await page.locator(".draft-body").filter({ hasText: "My body is not silently lost" }).waitFor();
   await shot("retained-conflict-draft");
@@ -187,7 +191,7 @@ try {
   pass("Actual desktop inward edge tear completes only after release with progressive rendered evidence");
   await dp.mouse.click(canvasBox.x + 1200, canvasBox.y + 650);
   await dp.keyboard.press("Meta+k");
-  await dp.waitForFunction(() => document.activeElement === document.querySelector("[name=palette]"));
+  await dp.waitForFunction(() => document.activeElement === document.querySelector("[name=search]"));
   pass("Keyboard global search shortcut forwards from focused WebGL iframe to Solid chrome");
   const reduced = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const rp = await reduced.newPage();

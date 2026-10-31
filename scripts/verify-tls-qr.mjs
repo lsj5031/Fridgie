@@ -50,6 +50,7 @@ try {
   });
   assert.equal(status, 403);
   pass("Non-loopback HTTP hostname rejected through actual HTTP request, without exposing listener outside loopback");
+  await page.locator(".app-more>summary").click();
   await page.getByRole("button", { name: "Share board" }).click();
   await page.locator(".sharing input").fill(tls.key);
   await page.locator("img.qr").waitFor();

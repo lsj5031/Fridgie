@@ -1,10 +1,10 @@
 import { createSignal, createMemo, createEffect, onSettled, untrack, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { toPng } from "html-to-image";
-import { titleSyntax, matchesCard, type Card, type Operation } from "../shared/model.ts";
+import { titleSyntax, matchesCard, matchesPalette, type Card, type Operation } from "../shared/model.ts";
 import { readLocal, visibleCards, enqueue, synchronize, connection, changeLocal, type LocalState, type EditorDraft } from "./sync.ts";
 import { Editor, safeMarkdown } from "./editor.tsx";
-import { Palette } from "./palette.tsx";
+import { CardDetail, cardAction } from "./detail.tsx";
 import { Sharing } from "./sharing.tsx";
 import { keyboardAction } from "./keyboard.ts";
 import { readPreferences, writePreferences } from "./preferences.ts";
@@ -15,7 +15,7 @@ import "./style.css";
 let incomingKey: string | null = new URLSearchParams(location.hash.slice(1)).get("key");
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 type BridgeMessage = { type: string; id?: string; x?: number; y?: number; positions?: { id: string; x: number; y: number }[] };
-type UndoAction = { review: Review; label: string } & (
+type UndoAction = { review: Review; label: string; buttonLabel: string } & (
   { kind: "later" } | { kind: "card"; card: Card; expected: number; after: string; inverse: "restore" | "delete" | "status" }
 );
 const boardName = import.meta.env.VITE_BOARD_NAME || "Fridgie";
@@ -27,6 +27,7 @@ function App() {
   const [hydrated, setHydrated] = createSignal(false);
   const [loadedRemote, setLoadedRemote] = createSignal(false);
   const [query, setQuery] = createSignal("");
+  const [searchAll, setSearchAll] = createSignal(false);
   const [filter, setFilter] = createSignal(preferences.filter);
   const [mobile, setMobile] = createSignal(matchMedia("(max-width: 700px)").matches);
   const [review, setReview] = createSignal<Review>(startReview([]));
@@ -45,16 +46,27 @@ function App() {
   const [undoing, setUndoing] = createSignal(false);
   const [undoRequest, setUndoRequest] = createSignal<{ id: string; label: string } | null>(null);
   const [purgeConfirm, setPurgeConfirm] = createSignal<string | null>(null);
-  const [palette, setPalette] = createSignal(false);
+  const [detailId, setDetailId] = createSignal<string | null>(null);
+  const [detailFocusEdit, setDetailFocusEdit] = createSignal(false);
+  const [statusBusy, setStatusBusy] = createSignal<string | null>(null);
   const [draftsOpen, setDraftsOpen] = createSignal(false);
   const cards = createMemo(() => visibleCards(local()));
-  createEffect(() => ({ state: local(), request: undoRequest() }), ({ state, request }) => {
-    if (!request) return;
+  const cardsById = createMemo(() => new Map(cards().map((card) => [card.id, card])));
+  const detailCard = createMemo(() => cardsById().get(detailId() || ""));
+  const globalSearch = createMemo(() => searchAll() && Boolean(query().trim()));
+  createEffect(() => ({ state: local(), request: undoRequest(), action: undo() }), ({ state, request, action }) => {
+    if (!request) {
+      if (action?.kind === "card" && state.drafts.some((draft) => draft.operation.id === action.after)) {
+        setFeedback(`${action.label} could not be shared because this card changed elsewhere. Nothing was overwritten. Your change is kept in saved conflict drafts.`);
+        setUndo(null);
+      }
+      return;
+    }
     if (state.drafts.some((draft) => draft.operation.id === request.id)) {
       setFeedback("Undo could not be shared because this card changed elsewhere. Nothing was overwritten. Your change is kept in saved conflict drafts.");
       setUndoRequest(null);
     } else if (!state.outbox.some((operation) => operation.id === request.id)) {
-      setFeedback(`${request.label} undone`);
+      setFeedback(`Undone: ${request.label}`);
       setUndoRequest(null);
     }
   });
@@ -74,7 +86,7 @@ function App() {
         scope === "notes" && card.status === "open" && (card.kind === "note" || Boolean(card.body_md.trim())) ||
         scope.startsWith("project:") && card.status === "open" && card.projects.includes(scope.slice(8)) ||
         scope.startsWith("context:") && card.status === "open" && card.contexts.includes(scope.slice(8)));
-      return included && matchesCard(card, q);
+      return globalSearch() ? !card.deleted_at && matchesPalette(card, q) : included && matchesCard(card, q);
     });
   });
   const tagFilters = createMemo(() => {
@@ -87,7 +99,8 @@ function App() {
   });
   const pending = createMemo(() => filtered().filter((card) => card.status === "open" && !card.deleted_at));
   const top = createMemo(() => cards().find((card) => card.id === review().queue[0]));
-  const isReview = createMemo(() => mobile() && filter() === "open");
+  const isReview = createMemo(() => mobile() && filter() === "open" && !globalSearch());
+  const isList = createMemo(() => !isReview() && (mobile() || ["done", "trash"].includes(filter()) || globalSearch()));
   const ready = createMemo(() => hydrated() && (loadedRemote() || cards().length > 0 || network() !== "connecting" && network() !== "online"));
   createEffect(() => filter(), (scope) => { if (mobile() && scope !== "open") setIndexOpen(true); });
   let frame: HTMLIFrameElement | undefined;
@@ -97,6 +110,7 @@ function App() {
   let captureVersion = 0;
   let gesture: { id: number; x: number; y: number; started: number; reading: boolean; cardId: string; axis: "horizontal" | "vertical" | null } | null = null;
   let springFrame = 0;
+  let detailOrigin: { node: HTMLElement | null; cardId: string } | null = null;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const [reduced, setReduced] = createSignal(motion.matches);
   const interactiveTarget = (target: EventTarget | null) => target instanceof Element && target.closest("a,button,input,textarea,select,summary,[role=button],[contenteditable]:not([contenteditable=false])");
@@ -140,13 +154,18 @@ function App() {
     return operationId;
   }
   async function status(card: Card, value: Card["status"] | "delete" | "restore") {
+    if (statusBusy()) return;
+    setStatusBusy(card.id);
+    try {
     const previous = review();
     const after = await mutate(value === "delete" || value === "restore" ? value : "status", card.id, value === "delete" || value === "restore" ? {} : { status: value }, card.rev);
-    const label = value === "done" ? "Completed card" : value === "open" ? "Reopened card" : value === "delete" ? "Moved card to Trash" : value === "restore" ? "Restored card" : "Archived card";
-    const action: UndoAction = { kind: "card", label, card, expected: card.rev + 1, review: previous, after, inverse: value === "delete" ? "restore" : value === "restore" ? "delete" : "status" };
+    const label = value === "done" ? `Completed “${card.title}”` : value === "open" ? `Returned “${card.title}” to pending` : value === "delete" ? `Moved “${card.title}” to Trash` : value === "restore" ? `Restored “${card.title}”` : `Archived “${card.title}”`;
+    const buttonLabel = value === "done" ? "Undo complete" : value === "open" ? "Undo return to pending" : value === "delete" ? "Undo move to Trash" : value === "restore" ? "Undo restore" : "Undo archive";
+    const action: UndoAction = { kind: "card", label, buttonLabel, card, expected: card.rev + 1, review: previous, after, inverse: value === "delete" ? "restore" : value === "restore" ? "delete" : "status" };
     setUndo(action);
     setUndoRequest(null);
     setFeedback(`${label} · saved on this device`);
+    } finally { setStatusBusy(null); }
   }
   async function undoAction(action: UndoAction | null) {
     if (!action || changingUndo) return;
@@ -163,7 +182,7 @@ function App() {
         setUndoRequest({ id, label: action.label });
       }
       setReview(reconcileReview(action.review, pending().map((card) => card.id)));
-      setFeedback(action.kind === "later" ? "Later undone · back in this pass" : "Undo saved on this device · waiting to sync");
+      setFeedback(action.kind === "later" ? "Next card undone · back in this pass" : `Undo saved on this device · ${action.label} · waiting to sync`);
       if (undo() === action) setUndo(null);
     } finally { changingUndo = false; setUndoing(false); }
   }
@@ -179,7 +198,7 @@ function App() {
   }
   async function decide(action: "complete" | "later") {
     const card = top();
-    if (!card || tearing() || editing()) return;
+    if (!card || tearing() || editing() || detailId()) return;
     cancelGesture();
     const next = reviewStep(review(), action);
     try {
@@ -189,7 +208,7 @@ function App() {
         await new Promise((resolve) => setTimeout(resolve, reduced() ? 0 : 260));
         await status(card, "done");
       } else {
-        setUndo({ kind: "later", review: review(), label: "Later" });
+        setUndo({ kind: "later", review: review(), label: `Next card: “${card.title}”`, buttonLabel: "Undo next card" });
         setUndoRequest(null);
         setFeedback(next.remainder.includes(card.id) ? "Left for another pass · still Pending. Nothing moved on your calendar." : "Moved to the back of this pass · still Pending");
       }
@@ -255,19 +274,37 @@ function App() {
       void decide(dx > 0 ? "complete" : "later");
     } else if (horizontal && sameCard) springBack(from, cardId);
   }
-  function openEditor(card: Card | null, position?: { x: number; y: number }) {
+  function openEditor(card: Card | null, position?: { x: number; y: number }, returnToDetail = false) {
     cancelGesture();
+    if (!returnToDetail) setDetailId(null);
     setSelected(card?.id || null);
     if (card && !isReview()) send({ type: "select", id: card.id });
     setEditing({ card, position });
   }
-  function showPalette(value: boolean) {
-    setPalette(value);
+  function openDetail(card: Card) {
+    cancelGesture();
+    detailOrigin = { node: document.activeElement instanceof HTMLElement ? document.activeElement : null, cardId: card.id };
+    setSelected(card.id);
+    setDetailFocusEdit(false);
+    setDetailId(card.id);
+  }
+  function returnDetailFocus() {
+    if (detailOrigin?.node?.isConnected && detailOrigin.node.getClientRects().length) return detailOrigin.node;
+    return detailOrigin ? document.querySelector<HTMLElement>(`.saved-card[data-id="${CSS.escape(detailOrigin.cardId)}"] .card-open`) : null;
+  }
+  function focusSearch() {
+    setSearchAll(true);
+    document.querySelector<HTMLInputElement>("input[name=search]")?.focus();
+  }
+  function moreAction(action: () => void) {
+    const menu = document.querySelector<HTMLDetailsElement>(".app-more");
+    if (menu) { menu.open = false; menu.querySelector<HTMLElement>("summary")?.focus(); }
+    action();
   }
   async function action(name: string, owner?: string) {
+    if (name === "palette") { focusSearch(); return; }
     const current = visibleCards(await readLocal());
     const card = current.find((card) => card.id === (owner || selected() || top()?.id));
-    if (name === "palette") showPalette(!palette());
     if (name === "new") openEditor(null);
     if (name === "complete" && card && !card.deleted_at) await status(card, card.status === "open" ? "done" : "open");
     if (name === "delete" && card && !card.deleted_at) await status(card, "delete");
@@ -277,11 +314,14 @@ function App() {
     }
     if (name === "board") {
       setEditing(null);
+      setDetailId(null);
+      if (searchAll()) { setSearchAll(false); setQuery(""); }
       if (["done", "archived", "trash", "all"].includes(filter())) setFilter("open");
       frame?.focus();
     }
     if (name === "filters") document.querySelector<HTMLButtonElement>("nav button")?.focus();
     if (name.startsWith("filter-")) {
+      setSearchAll(false);
       const scopes = ["open", "done", "notes", ...tagFilters().map(([key]) => key)];
       const index = Math.max(0, scopes.indexOf(filter()));
       setFilter(scopes[(index + (name === "filter-next" ? 1 : -1) + scopes.length) % scopes.length]);
@@ -330,7 +370,7 @@ function App() {
         const { pan_x, pan_y, zoom } = event.data.message;
         try { localStorage.setItem("fridgie-viewport", JSON.stringify({ pan_x, pan_y, zoom })); } catch {}
       }
-      if (data.type === "select_note" && card) openEditor(card);
+      if (data.type === "select_note" && card) openDetail(card);
       if (data.type === "create_note_at") openEditor(null, { x: Math.max(8, Math.min(6000, data.x || 96)), y: Math.max(8, Math.min(6000, data.y || 96)) });
       if (data.type === "move_note" && card) void mutate("move", card.id, { pos_x: data.x, pos_y: data.y }, card.rev).catch((error) => setError(String(error)));
       if (data.type === "peel_complete" && card) void status(card, "done").catch((error) => { setError(String(error)); syncBoard(); });
@@ -339,7 +379,7 @@ function App() {
       if (data.type === "new_note") openEditor(null);
     };
     const keyboard = (event: KeyboardEvent) => {
-      if (event.isComposing || editing() || palette() || share()) return;
+      if (event.isComposing || editing() || detailId() || share()) return;
       const textFocus = event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable]:not([contenteditable=false])");
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z") {
         if (!textFocus && undo()) { event.preventDefault(); void undoLast().catch((error) => setError(String(error))); }
@@ -347,6 +387,18 @@ function App() {
       }
       const intent = keyboardAction(event);
       if (intent) { event.preventDefault(); void action(intent).catch((error) => setError(String(error))); return; }
+      if (event.target instanceof HTMLInputElement && event.target.name === "search") {
+        if (event.key === "Escape") { event.preventDefault(); if (searchAll()) setSearchAll(false); else setQuery(""); }
+        if (globalSearch() && ["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) {
+          event.preventDefault();
+          if (event.key === "Enter") { const card = filtered().find((card) => card.id === selected()) || filtered()[0]; if (card) openDetail(card); }
+          else if (filtered().length) {
+            const index = filtered().findIndex((card) => card.id === selected()), count = filtered().length;
+            const next = index < 0 ? event.key === "ArrowDown" ? 0 : count - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + count) % count;
+            setSelected(filtered()[next].id);
+          }
+        }
+      }
       if (textFocus) return;
       if (event.target instanceof Element && event.target.closest("a,button,summary,[role=button]")) return;
       if (event.key.toLowerCase() === "n") { event.preventDefault(); openEditor(null); }
@@ -358,11 +410,11 @@ function App() {
       }
       if (!isReview() && event.key === "Enter") {
         const card = cards().find((card) => card.id === selected());
-        if (card) openEditor(card);
+        if (card) openDetail(card);
       }
       if (isReview() && event.key === "ArrowRight") { event.preventDefault(); void decide("complete"); }
       if (isReview() && event.key === "ArrowLeft") { event.preventDefault(); void decide("later"); }
-      if (isReview() && event.key === "Enter" && top()) openEditor(top()!);
+      if (isReview() && event.key === "Enter" && top()) openDetail(top()!);
     };
     media.addEventListener("change", resize);
     motion.addEventListener("change", motionChange);
@@ -397,24 +449,58 @@ function App() {
       window.removeEventListener("fridgie-connection", connectionChange);
     };
   });
+  function cardRow(id: string) {
+    const initial = cardsById().get(id)!;
+    // Keep the row, focus and open menu across optimistic writes and sync acks.
+    const card = () => cardsById().get(id) || initial;
+    return <article class="index-row saved-card paper" data-id={id} onClick={(event) => {
+      if (!interactiveTarget(event.target) && !(event.target as Element).closest("details") && window.getSelection()?.isCollapsed) openDetail(card());
+    }}>
+      <button class="card-open" aria-current={selected() === id ? "true" : undefined} onClick={() => openDetail(card())}>{card().title}</button>
+      <div class="markdown card-excerpt" innerHTML={safeMarkdown(card().body_md)} />
+      <div class="saved-card-actions">
+        <button class="primary" disabled={statusBusy() === id} onClick={() => void status(card(), card().deleted_at ? "restore" : card().status === "open" ? "done" : "open").catch((error) => setError(String(error)))}>{cardAction(card())}</button>
+        <details class="card-more"><summary>More actions</summary><div>
+          <Show when={!card().deleted_at} fallback={<>
+            <button onClick={() => void purge(card()).catch((error) => setError(String(error)))}>{purgeConfirm() === id ? "Confirm delete forever" : "Delete forever"}</button>
+            <Show when={purgeConfirm() === id}><button onClick={() => setPurgeConfirm(null)}>Keep in Trash</button></Show>
+          </>}>
+            <Show when={card().status !== "archived"}><button disabled={statusBusy() === id} onClick={() => void status(card(), "archived").catch((error) => setError(String(error)))}>Archive</button></Show>
+            <button disabled={statusBusy() === id} onClick={() => void status(card(), "delete").catch((error) => setError(String(error)))}>Move to Trash</button>
+          </Show>
+        </div></details>
+      </div>
+    </article>;
+  }
   return <><div class="board-content">
     <header><a class="brand" href="/">{boardName}<span class="brand-dot">•</span></a><span class="tagline">A little room for what matters.</span>
       <button class="connection" onClick={() => void synchronize(true)} title="Retry sync">{network()}<Show when={local().outbox.length}> · {local().outbox.length} saved locally</Show></button>
-      <button aria-label="Share board" onClick={() => setShare(true)}>Share</button>
+      <details class="app-more"><summary>More</summary><div class="app-more-content">
+        <button aria-label="Share board" onClick={() => moreAction(() => setShare(true))}>Share board</button>
+        <button aria-pressed={filter() === "trash" ? "true" : "false"} onClick={() => moreAction(() => { setSearchAll(false); setFilter("trash"); })}>Trash<span class="filter-count" aria-hidden="true" data-count={counts().trash} /></button>
+        <details class="shortcuts"><summary>Keyboard help</summary>
+          <p>Cmd/Ctrl-K searches all cards. Choose This view to filter the current view. Escape returns to this view.</p>
+          <p>Cmd/Ctrl-N new · Enter complete/return · Backspace trash · Shift-P edit preview · 1 board · 2 editor · R sync · Z undo. Native text Undo stays native.</p>
+          <p>Cmd/Ctrl + Alt: arrows/HJKL pan or change views · +/- board zoom · 0 reset · Shift-0 center. Browser zoom keeps its usual shortcuts.</p>
+          <p>Drag desktop paper to place it. Only Tidy board rearranges saved positions. On the phone, swipe right to complete and left for the next card.</p>
+        </details>
+      </div></details>
       <button class="primary" onClick={() => openEditor(null)}>+ New card</button></header>
-    <nav aria-label="Board filters"><div class="filters"><For each={["open", "done", "trash"]}>{(value) =>
-      <button aria-pressed={filter() === value ? "true" : "false"} onClick={() => setFilter(value)}>{value === "open" ? "Pending" : value === "archived" ? "Archive" : value[0].toUpperCase() + value.slice(1)}<span class="filter-count" aria-hidden="true" data-count={counts()[value]} /></button>}</For></div>
+    <nav aria-label="Board filters"><div class="filters"><For each={["open", "done"]}>{(value) =>
+      <button aria-pressed={filter() === value ? "true" : "false"} onClick={() => { setSearchAll(false); setFilter(value); }}>{value === "open" ? "Pending" : "Done"}<span class="filter-count" aria-hidden="true" data-count={counts()[value]} /></button>}</For></div>
       <details class="more-filters"><summary>{filter().startsWith("project:") ? "+" + filter().slice(8) : filter().startsWith("context:") ? "@" + filter().slice(8) : filter() === "notes" ? "Notes" : filter() === "archived" ? "Archive" : filter() === "all" ? "All cards" : "More views"}</summary><div class="filters"><For each={["notes", "archived", "all"]}>{(value) =>
-        <button aria-pressed={filter() === value ? "true" : "false"} onClick={() => setFilter(value)}>{value === "archived" ? "Archive" : value[0].toUpperCase() + value.slice(1)}<span class="filter-count" aria-hidden="true" data-count={counts()[value]} /></button>}</For></div>
-      <select aria-label="Project or context filter" value={filter().startsWith("project:") || filter().startsWith("context:") ? filter() : ""} onChange={(event) => setFilter(event.currentTarget.value || "open")}>
+        <button aria-pressed={filter() === value ? "true" : "false"} onClick={() => { setSearchAll(false); setFilter(value); }}>{value === "archived" ? "Archive" : value[0].toUpperCase() + value.slice(1)}<span class="filter-count" aria-hidden="true" data-count={counts()[value]} /></button>}</For></div>
+      <select aria-label="Project or context filter" value={filter().startsWith("project:") || filter().startsWith("context:") ? filter() : ""} onChange={(event) => { setSearchAll(false); setFilter(event.currentTarget.value || "open"); }}>
         <option value="" selected={!filter().startsWith("project:") && !filter().startsWith("context:")}>Projects / contexts</option><For each={tagFilters()}>{([tag, count]) => <option value={tag} selected={filter() === tag}>{tag.startsWith("project:") ? "+" + tag.slice(8) : "@" + tag.slice(8)} ({count})</option>}</For>
       </select>
       </details>
-      <input type="search" enterkeyhint="search" name="search" aria-label="Search cards" placeholder="Filter this view" value={query()} onInput={(event) => setQuery(event.currentTarget.value)} />
-      <button class="find-any" onClick={() => showPalette(true)}>Find any card</button>
+      <input type="search" enterkeyhint="search" name="search" aria-label="Search cards" placeholder={searchAll() ? "Search all cards" : "Filter this view"} value={query()} onInput={(event) => { setSelected(null); setQuery(event.currentTarget.value); }} />
+      <select class="search-scope" aria-label="Search scope" value={searchAll() ? "all" : "view"} onChange={(event) => setSearchAll(event.currentTarget.value === "all")}>
+        <option value="view">This view</option><option value="all">All cards</option>
+      </select>
     </nav>
     <Show when={feedback()}><div class="undo" role="status"><span>{feedback()}</span>
-      <Show when={undo()}><button disabled={undoing()} onClick={() => void undoLast().catch((error) => setError(String(error)))}>{undo()?.kind === "later" ? "Undo Later" : "Undo"}</button></Show>
+      <Show when={undo()}><button disabled={undoing()} onClick={() => void undoLast().catch((error) => setError(String(error)))}>{undo()?.buttonLabel}</button></Show>
     </div></Show>
     <Show when={error()}><div role="alert" class="banner">{error()} <button onClick={() => setError("")}>Dismiss</button></div></Show>
     <Show when={network() === "locked"}><section class="unlock paper">
@@ -423,10 +509,17 @@ function App() {
         <button class="primary">Unlock board</button>
       </form><p class="hint">Saved local cards and unsent changes stay on this device.</p>
     </section></Show>
-    <Show when={isReview()} fallback={<main class="desktop" aria-busy={ready() ? "false" : "true"}>
+    <Show when={isReview()} fallback={<Show when={isList()} fallback={<main class="desktop" aria-busy={ready() ? "false" : "true"}>
       <iframe title="Free paper board" src="/board-board.html" ref={(el) => { frame = el; }} onLoad={syncBoard} />
       <Show when={!ready()}><div class="board-state paper" role="status">Loading saved cards…</div></Show>
     </main>}>
+      <main class="card-list" aria-label={globalSearch() ? "Search results" : `${filter() === "done" ? "Done" : filter() === "trash" ? "Trash" : "Saved"} cards`} aria-busy={ready() ? "false" : "true"}>
+        <h1>{globalSearch() ? "Search results" : filter() === "done" ? "Done" : filter() === "trash" ? "Trash" : filter() === "notes" ? "Notes" : filter() === "archived" ? "Archive" : filter().startsWith("project:") ? `+${filter().slice(8)}` : filter().startsWith("context:") ? `@${filter().slice(8)}` : "All cards"}</h1>
+        <Show when={ready()} fallback={<p role="status">Loading saved cards…</p>}>
+          <For each={filtered().map((card) => card.id)} fallback={<p>{query() ? "No cards match this search." : filter() === "done" ? "No completed cards. Completed cards will appear here." : filter() === "trash" ? "Trash is empty." : "No cards in this view."}</p>}>{cardRow}</For>
+        </Show>
+      </main>
+    </Show>}>
       <main class="review" aria-label="Review pending cards" aria-busy={ready() ? "false" : "true"}>
         <div class="review-heading"><span>THE DAILY STACK</span><span>{review().queue.length} to review</span></div>
         <Show when={ready()} fallback={<section class="pass-end paper" role="status"><p>Loading saved cards…</p></section>}>
@@ -447,7 +540,7 @@ function App() {
                 style={{ opacity: !reduced() && (dragX() > 0 || tearing()) ? "0" : "1" }}
                 onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelGesture}
                 onLostPointerCapture={(event) => { if (gesture?.id === event.pointerId && event.target === cardElement) cancelGesture(); }}
-                onClick={(event) => { if (!interactiveTarget(event.target) && (event.target as HTMLElement).closest(".card-head,.card-foot") && window.getSelection()?.isCollapsed && performance.now() > ignoreClickUntil && !tearing()) openEditor(card()); }}>
+                onClick={(event) => { if (!interactiveTarget(event.target) && (event.target as HTMLElement).closest(".card-head,.card-foot") && window.getSelection()?.isCollapsed && performance.now() > ignoreClickUntil && !tearing()) openDetail(card()); }}>
                 <div class="card-head"><span>{card().kind === "note" ? "NOTE" : "TO DO"} / {card().projects[0] || "HOUSEHOLD"}</span><span>{card().short_id}</span></div>
                 <div class="card-reading"><h1>{card().title}</h1><div class="markdown" innerHTML={safeMarkdown(card().body_md)} /></div>
                 <div class="card-foot"><span>{card().priority ? `PRIORITY ${card().priority}` : "ONE THING AT A TIME"}</span><span>{card().contexts.map((c) => `@${c}`).join(" ")}</span></div>
@@ -460,26 +553,15 @@ function App() {
           </div>}
         </Show>
         </Show>
-        <Show when={top()}><div class="review-actions"><button onClick={() => void decide("later")} aria-label="Later in this pass">← Later</button>
-          <button onClick={() => top() && openEditor(top()!)}>Edit</button><button class="primary" onClick={() => void decide("complete")}>Done →</button></div>
+        <Show when={top()}><div class="review-actions"><button onClick={() => void decide("later")} aria-label="Next card">← Next card</button>
+          <button onClick={() => top() && openDetail(top()!)}>Details</button><button class="primary" onClick={() => void decide("complete")}>Done →</button></div>
           <p class="gesture-hint">Swipe the card: right to complete, left for next. Scroll to read.</p></Show>
       </main>
     </Show>
     <div class="utility-dock">
-      <Show when={!isReview()}><details class="card-index" open={indexOpen()} onToggle={(event) => setIndexOpen(event.currentTarget.open)}><summary>Cards & keyboard actions ({filtered().length})</summary>
+      <Show when={!isReview() && !isList()}><details class="card-index" open={indexOpen()} onToggle={(event) => setIndexOpen(event.currentTarget.open)}><summary>Cards ({filtered().length})</summary>
         <div class="board-controls"><button onClick={() => send({ type: "reflow" })}>Tidy board</button><button onClick={() => send({ type: "camera", action: "centre" })}>Center</button><button aria-label="Zoom in" onClick={() => send({ type: "camera", action: "zoom", factor: 1.12 })}>+</button><button aria-label="Zoom out" onClick={() => send({ type: "camera", action: "zoom", factor: 1 / 1.12 })}>−</button></div>
-        <details class="shortcuts"><summary>Keyboard & paper controls</summary><p>Drag a card to move it. Pull an edge inward to tear it off. Only Tidy board rearranges saved positions.</p>
-          <p>Cmd/Ctrl-Z undoes the last board action, not text edits. Done / Reopen and Trash / Restore remain available after reload.</p>
-          <p>Cmd/Ctrl: K find · N new · Enter complete/reopen · Backspace trash · Shift-P preview · 1 board · 2 editor · Shift-F filters · R sync.</p>
-          <p>Cmd/Ctrl + Alt: ↑↓ filters · ←→ or HJKL pan. Cmd/Ctrl + Alt: +/- board zoom · 0 reset. Shift-0 center. Browser zoom keeps its usual shortcuts. Arrows choose · Enter edits · Escape closes or offers to keep an unfinished draft.</p></details>
-        <For each={filtered()}>{(card) =>
-          <div class="index-row"><button onClick={() => openEditor(card)}>{card.title}</button>
-            <Show when={!card.deleted_at} fallback={<><button onClick={() => void status(card, "restore").catch((error) => setError(String(error)))}>Restore</button>
-              <button onClick={() => void purge(card).catch((error) => setError(String(error)))}>{purgeConfirm() === card.id ? "Confirm delete forever" : "Delete forever"}</button>
-              <Show when={purgeConfirm() === card.id}><button onClick={() => setPurgeConfirm(null)}>Keep in Trash</button></Show></>}>
-              <button onClick={() => void status(card, card.status === "done" ? "open" : "done").catch((error) => setError(String(error)))}>{card.status === "done" ? "Reopen" : "Done"}</button>
-              <button onClick={() => void status(card, "archived").catch((error) => setError(String(error)))}>Archive</button><button onClick={() => void status(card, "delete").catch((error) => setError(String(error)))}>Trash</button>
-            </Show></div>}</For>
+        <For each={filtered().map((card) => card.id)}>{cardRow}</For>
       </details></Show>
     <details class="activity-feed" open={activityOpen()} onToggle={(event) => setActivityOpen(event.currentTarget.open)}>
       <summary>Activity ({local().snapshot.activity?.length || 0})</summary>
@@ -489,7 +571,7 @@ function App() {
           return <li data-actor={event.actor} data-action={event.action} data-seq={event.seq}>
             <span class="activity-actor">{event.actor}</span> {event.action} <span class="activity-id">#{event.short_id}</span>
             <Show when={current()} fallback={<span class="activity-title">Removed card</span>}>
-              {(card) => <button onClick={() => { setFilter(card().deleted_at ? "trash" : card().status); openEditor(card()); }}>{card().title}</button>}
+              {(card) => <button onClick={() => openDetail(card())}>{card().title}</button>}
             </Show>
             <time datetime={event.created_at}>{new Date(event.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
           </li>;
@@ -519,8 +601,11 @@ function App() {
         <button onClick={() => void changeLocal((state) => ({ ...state, drafts: state.drafts.filter((d) => d.operation.id !== draft.operation.id) }))}>Discard draft</button></article>}</For><button onClick={() => setDraftsOpen(false)}>Close drafts</button></section></Show>
     <footer><span>FRIDGIE / A SHARED HOUSEHOLD BOARD</span><span>Saved here. Shared when connected.</span></footer>
     </div>
+    <Show when={!editing() && detailCard()}>{(card) => <CardDetail card={card()} busy={statusBusy() === card().id} focusEdit={detailFocusEdit()}
+      returnFocus={returnDetailFocus} feedback={feedback()}
+      onClose={() => setDetailId(null)} onEdit={() => { setDetailFocusEdit(true); openEditor(card(), undefined, true); }}
+      onStatus={(value) => status(card(), value)} />}</Show>
     <Show when={editing()}>{(editor) => <Editor card={editor().card} seed={editor().seed} position={editor().position} recovery={editor().recovery} initialPreview={editor().preview ?? preview()} onPreviewChange={setPreview} onClose={() => setEditing(null)} onAction={(name, id) => void action(name, id).catch((error) => setError(String(error)))} />}</Show>
-    <Show when={palette()}><Palette cards={cards()} onClose={() => showPalette(false)} onSelect={(card) => { showPalette(false); setFilter(card.status); setQuery(""); openEditor(card); }} /></Show>
     <Show when={share()}><Sharing onClose={() => setShare(false)} login={login} /></Show>
   </>;
 }

@@ -14,7 +14,11 @@ const page = await context.newPage();
 page.on("pageerror", (error) => errors.push(error.message));
 const shot = (name) => page.screenshot({ path: path.join(evidence, `${name}.png`) });
 async function openIndex() {
-  if (!await page.locator(".card-index").evaluate((el) => el.open)) await page.locator(".card-index>summary").click();
+  await page.locator(".card-list").waitFor();
+}
+async function openCardMore() {
+  const menu = page.locator(".saved-card .card-more");
+  if (!await menu.evaluate((el) => el.open)) await menu.locator("summary").click();
 }
 const poll = async (fn) => {
   for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((resolve) => setTimeout(resolve, 100)); }
@@ -37,9 +41,9 @@ try {
   assert.equal(await page.locator(".markdown script,.markdown img").count(), 0);
   await shot("one-card");
   pass("One-card stack has no invented underlying cards; Markdown scripts and remote images removed");
-  await page.getByRole("button", { name: "Later in this pass" }).click();
+  await page.getByRole("button", { name: "Next card", exact: true }).click();
   await page.getByRole("heading", { name: "Only one card" }).waitFor();
-  await page.getByRole("button", { name: "Later in this pass" }).click();
+  await page.getByRole("button", { name: "Next card", exact: true }).click();
   await page.getByRole("heading", { name: "Pass complete." }).waitFor();
   await page.getByRole("button", { name: "Review remainder" }).click();
   await page.getByRole("heading", { name: "Only one card" }).waitFor();
@@ -70,20 +74,23 @@ try {
   pass("Offline right swipe survives offline reload and reconnect; repeated sync does not complete twice");
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await openIndex();
-  await page.getByRole("button", { name: "Reopen", exact: true }).click();
+  await page.getByRole("button", { name: "Return to pending", exact: true }).click();
   await poll(async () => (await (await context.request.get(`${runtime.base}/api/board`)).json()).items[0].status === "open");
   await page.locator(".more-filters>summary").click();
   await page.getByRole("button", { name: "All", exact: true }).click();
   await openIndex();
+  await openCardMore();
   await page.getByRole("button", { name: "Archive", exact: true }).last().click();
   await poll(async () => (await (await context.request.get(`${runtime.base}/api/board`)).json()).items[0].status === "archived");
   await page.getByRole("button", { name: "Archive", exact: true }).first().click();
   await openIndex();
-  await page.getByRole("button", { name: "Trash", exact: true }).last().click();
+  await openCardMore();
+  await page.getByRole("button", { name: "Move to Trash", exact: true }).click();
   await poll(async () => Boolean((await (await context.request.get(`${runtime.base}/api/board`)).json()).items[0].deleted_at));
-  await page.getByRole("button", { name: "Trash", exact: true }).first().click();
+  await page.locator(".app-more>summary").click();
+  await page.locator(".app-more").getByRole("button", { name: "Trash", exact: true }).click();
   await openIndex();
-  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.getByRole("button", { name: "Restore card", exact: true }).click();
   await poll(async () => !(await (await context.request.get(`${runtime.base}/api/board`)).json()).items[0].deleted_at);
   pass("Done/reopen/archive/trash/recovery buttons mutate real durable state at phone width");
   assert.deepEqual(errors, []);

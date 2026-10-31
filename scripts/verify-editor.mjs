@@ -29,6 +29,16 @@ async function local(page) {
     };
   }));
 }
+async function editCard(page, name) {
+  await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("dialog", { name: "Card details" }).getByRole("button", { name: "Edit", exact: true }).click();
+}
+async function leaveEditor(page) {
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Edit card" }).waitFor({ state: "detached" });
+  const detail = page.getByRole("dialog", { name: "Card details" });
+  if (await detail.count()) await detail.getByRole("button", { name: "Close details" }).click();
+}
 let release, page;
 try {
   for (const id of ["owner-a", "owner-b"]) assert.equal((await send("create", id, 0, { title: id, body_md: "Original body" })).status, 200);
@@ -37,13 +47,13 @@ try {
   await page.goto(`${runtime.base}/#key=${runtime.key}`).catch(() => { throw new Error("Local navigation failed"); });
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online");
   await page.locator(".card-index>summary").click();
-  await page.getByRole("button", { name: "owner-a", exact: true }).click();
+  await editCard(page, "owner-a");
   await page.locator("[name=body]").fill("Autosaved without pressing Save.");
   await waitFor(async () => (await board()).find((card) => card.id === "owner-a").body_md === "Autosaved without pressing Save.");
   assert.equal(await page.getByRole("dialog", { name: "Edit card" }).count(), 1);
   await page.screenshot({ path: path.join(evidence, "autosaved-editor.png"), fullPage: true });
   pass("380ms autosave persists through real API while editor remains open");
-  await page.keyboard.press("Escape");
+  await leaveEditor(page);
   await page.frameLocator("iframe[title='Free paper board']").locator("#stage").dblclick({ position: { x: 1000, y: 400 } });
   await page.getByRole("dialog", { name: "New card" }).waitFor();
   await page.locator("[name=title]").fill("Positioned autosave owner");
@@ -51,11 +61,11 @@ try {
   await waitFor(async () => (await board()).some((card) => card.title === "Positioned autosave owner"));
   const placed = (await board()).find((card) => card.title === "Positioned autosave owner");
   await page.locator("[name=body]").fill("Later content must not become a placement edit.");
-  await page.keyboard.press("Escape");
+  await leaveEditor(page);
   await waitFor(async () => (await board()).find((card) => card.id === placed.id).body_md === "Later content must not become a placement edit.");
   const placedAgain = (await board()).find((card) => card.id === placed.id);
   assert.equal(placedAgain.pos_x, placed.pos_x); assert.equal(placedAgain.pos_y, placed.pos_y);
-  await page.getByRole("button", { name: "owner-a", exact: true }).click();
+  await editCard(page, "owner-a");
   pass("Free-board positioned creation autosaves repeatedly without mixing create-only placement fields into later content edits");
   let blocked = false;
   await page.route("**/api/operations", async (route) => {
@@ -74,8 +84,8 @@ try {
   assert.ok(state.outbox[1].base > state.outbox[0].base);
   const current = (await board()).find((card) => card.id === "owner-a");
   await send("edit", current.id, current.rev, { title: current.title, body_md: "Concurrent server body must survive." });
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "owner-b", exact: true }).click();
+  await leaveEditor(page);
+  await editCard(page, "owner-b");
   await page.locator("[name=body]").fill("Different owner draft.");
   release(); release = undefined;
   await waitFor(async () => (await board()).find((card) => card.id === "owner-b").body_md === "Different owner draft.");
@@ -86,21 +96,21 @@ try {
   assert.deepEqual(state.drafts.map((draft) => draft.error), ["conflict", "predecessor-failed"]);
   assert.equal(state.drafts[1].operation.value.body_md, "Newer typing while first save is pending.");
   pass("Continued typing forms causal revision chain; failed predecessor cannot overwrite matching remote revision; delayed ack cannot clear another owner");
-  await page.keyboard.press("Escape");
+  await leaveEditor(page);
   await context.setOffline(true);
-  await page.getByRole("button", { name: "owner-b", exact: true }).click();
+  await editCard(page, "owner-b");
   await page.locator("[name=body]").fill("Offline generation one.");
   await waitFor(async () => (await local(page)).outbox.length === 1);
   await page.locator("[name=body]").fill("Offline generation two is the final body.");
   await waitFor(async () => (await local(page)).outbox.length === 2);
-  await page.keyboard.press("Escape");
+  await leaveEditor(page);
   await context.setOffline(false);
   await page.reload();
   await waitFor(async () => (await board()).find((card) => card.id === "owner-b").body_md === "Offline generation two is the final body.");
   await waitFor(async () => (await local(page)).outbox.length === 0);
   pass("Multiple offline autosaves survive close/reload, then replay in order with exact final body");
   assert.equal(await page.locator(".card-index").evaluate((element) => element.open), true, "Card index disclosure persists across reload");
-  await page.getByRole("button", { name: "owner-a", exact: true }).click();
+  await editCard(page, "owner-a");
   await page.locator("[name=title]").fill("");
   await page.locator("[name=body]").fill("Invalid title draft must remain recoverable.");
   await page.keyboard.press("Escape");
@@ -109,6 +119,7 @@ try {
   await waitFor(async () => Object.values((await local(page)).editors || {}).some((draft) => draft.value.body_md === "Invalid title draft must remain recoverable."));
   await page.screenshot({ path: path.join(evidence, "dirty-close-choice.png"), fullPage: true });
   await page.getByRole("button", { name: "Keep draft & leave", exact: true }).click();
+  await page.getByRole("dialog", { name: "Card details" }).getByRole("button", { name: "Close details" }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
   page.on("dialog", (dialog) => dialog.accept());
   await page.reload();

@@ -79,14 +79,14 @@ discovery, coordinates stay within 8–6000, and purge requires Trash plus
 
 Desktop keeps the actual Board WebGL2 free board: drag the middle to place a
 card, pull an edge inward to complete, release early to cancel. Only the final
-position is stored. Open Cards & keyboard actions for buttons and explicit Tidy.
+position is stored. Open Cards for accessible card actions and explicit Tidy.
 
 Phone width opens a readable paper stack. Swipe horizontally from the card body,
 including its title or prose, with touch or pen. Right completes with the original
 curl shader and the actual readable card texture. Left defers to the end once; a second
 left leaves that card in the pass remainder. No due date or desktop coordinate
 changes. The pass ends instead of cycling indefinitely. Tap the card chrome or
-Edit to open the Solid editor. Reading remains selectable, vertically scrollable
+Details for full reading and grouped Edit/status actions. Reading remains selectable, vertically scrollable
 and pinch-zoomable. Links and interactive controls keep their native actions.
 Mouse body drags select text; mouse swipes remain available on the card chrome.
 Horizontal intent locks after 10px and requires 96px to commit on release.
@@ -97,9 +97,19 @@ A stationary body hold of more than 350ms yields to text selection. Native
 long-press selection handles and diagonal gesture feel still need physical phone
 checks; a quick horizontal drag intentionally swipes rather than selecting.
 Last-action Undo stays available for the current page session, including at pass
-end. Undo Later only restores the local queue. After reload, use Done/Reopen or
-Trash/Restore. A newer card revision is never overwritten by Undo.
+end. Undo next card only restores the local queue. After reload, open Done and use
+the directly visible Return to pending button, or More → Trash → Restore card.
+A newer card revision is never overwritten by Undo.
 Arrow keys and buttons work without swiping; reduced motion skips animated curls.
+
+Done and Trash use readable card lists, never a phone-width desktop canvas.
+Return to pending and Restore card save locally even offline and survive reload.
+Every platform opens the same full reading details: Mark complete for Pending,
+Return to pending for Done/Archive, Edit for content, and secondary More actions
+for Archive or Move to Trash. Leaving Edit flushes the same guarded draft logic
+and returns to details; closing details returns focus to the originating card.
+Status feedback names the card and offers an explicit inverse such as Undo complete.
+Last-action Undo is session-local; the Done/Trash recovery routes persist.
 
 Title syntax: `(A)`–`(Z)`, `+project`, `@context`, `key:value`. Stored metadata is
 retained when a shortcut is omitted. Markdown preview is sanitized. Done, Archive
@@ -110,12 +120,18 @@ copy or deliberate discard; retained drafts remain recoverable after reload.
 “Saved locally” is not a server acknowledgement.
 Unsent edits and rejected revisions remain available as drafts.
 
-Cmd/Ctrl-K opens global search across Pending, Done and Archive, including
-`#short_id`, `+project` and `@context`. Cmd/Ctrl-N creates; Enter completes or
-reopens; Backspace trashes; Shift-P previews; 1 returns to the board; 2 edits;
+There is one search field. This view filters the active view; All cards searches
+Pending, Done and Archive, including `#short_id`, `+project` and `@context`.
+Cmd/Ctrl-K focuses that field in All cards scope. Arrows choose results, Enter
+opens details, and Escape returns to This view. Trash is a separate view.
+Notes, Archive, All and project/context filters remain under More views.
+Share board, Trash and keyboard help live in More.
+
+Cmd/Ctrl-N creates; Enter completes or returns a card to pending;
+Backspace trashes; Shift-P previews; 1 returns to the board; 2 edits;
 Shift-F focuses filters; Alt-arrows/HJKL pan; Alt +/- zooms the board; Alt-0 resets;
-Shift-0 centers; R retries sync. These modifiers are shown in Cards & keyboard
-actions. Standard Cmd/Ctrl +/-/0 and trackpad pinch remain browser content zoom.
+Shift-0 centers; R retries sync. These modifiers are shown in More → Keyboard help.
+Standard Cmd/Ctrl +/-/0 and trackpad pinch remain browser content zoom.
 Cmd/Ctrl-Q remains the browser/OS command. Plain Tab traverses web controls.
 Filter, selected card, preview and panel disclosure preferences persist on this
 browser/origin, separately from card data. Camera persistence remains local.
@@ -153,6 +169,7 @@ npm run test:cli
 npm run test:views
 npm run test:mobile
 npm run test:swipe-body
+npm run test:interactions
 npm run test:ux
 node scripts/verify-review-undo.mjs
 ```

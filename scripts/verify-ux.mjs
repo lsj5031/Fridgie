@@ -49,9 +49,12 @@ async function device(width = 390, height = 844, video = false) {
 }
 const ready = async (page) => { await page.goto(runtime.base); await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online"); };
 const shot = (page, name) => page.screenshot({ path: path.join(evidence, `${name}.png`), fullPage: true });
-const nav = (page, name) => page.getByRole("navigation").getByRole("button", { name, exact: true });
+const nav = (page, name) => name === "Trash" ? { click: async () => {
+  await page.locator(".app-more>summary").click();
+  await page.locator(".app-more").getByRole("button", { name: "Trash", exact: true }).click();
+} } : page.getByRole("navigation").getByRole("button", { name, exact: true });
 const row = (page, title) => page.locator(".index-row").filter({ has: page.getByRole("button", { name: title, exact: true }) });
-const undo = (page) => page.getByRole("button", { name: "Undo", exact: true });
+const undo = (page) => page.locator(".undo").getByRole("button", { name: /^Undo / });
 const status = async (id, value) => wait(async () => (await board()).find((card) => card.id === id)?.status === value);
 async function swipe(page, dx) {
   const box = await page.locator(".review-card .card-head").boundingBox();
@@ -105,17 +108,17 @@ try {
   await pass("Done button and synthesized right swipe complete; persistent mobile Undo survives 8.3s and Cmd-Z restores the same Pending card");
   const beforeSwipeLater = await board();
   await swipe(page, -140);
-  await page.getByRole("button", { name: "Undo Later", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Undo next card", exact: true }).waitFor();
   assert.deepEqual(await board(), beforeSwipeLater, "Later is a local queue operation");
   assert.deepEqual((await board()).map((c) => [c.id, c.pos_x, c.pos_y, c.metadata]), original.map((c) => [c.id, c.pos_x, c.pos_y, c.metadata]));
-  await page.getByRole("button", { name: "Undo Later", exact: true }).click();
+  await page.getByRole("button", { name: "Undo next card", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".review-card h1")?.textContent === "A synthetic household task");
   const beforeLater = await board();
-  for (let i = 0; i < 6; i++) { await page.getByRole("button", { name: "Later in this pass" }).click(); await page.waitForTimeout(50); }
+  for (let i = 0; i < 6; i++) { await page.getByRole("button", { name: "Next card", exact: true }).click(); await page.waitForTimeout(50); }
   await page.getByRole("heading", { name: "Pass complete.", exact: true }).waitFor();
   assert.deepEqual(await board(), beforeLater);
   await shot(page, "05-pass-end-later-recovery");
-  await page.getByRole("button", { name: "Undo Later", exact: true }).click();
+  await page.getByRole("button", { name: "Undo next card", exact: true }).click();
   await page.locator(".review-card").waitFor();
   await pass("Later feedback and Undo Later work at pass end; finite pass remains server-write-free with exact metadata and coordinates");
 
@@ -138,7 +141,7 @@ try {
   offline = false; await page.locator(".connection").click();
   await wait(async () => (await local(page)).outbox.length === 0);
   await status(reviewCard.id, "open");
-  await page.locator(".undo").filter({ hasText: "Completed card undone" }).waitFor();
+  await page.locator(".undo").filter({ hasText: "Undone: Completed" }).waitFor();
   await page.unroute("**/api/**");
   await pass("Offline complete/Undo enqueues a guarded predecessor chain and reconnect drains once to Pending");
 
@@ -170,27 +173,29 @@ try {
 
   // Durable routes, not a fabricated undo history.
   await nav(page, "Done").click();
-  await page.locator(".card-index[open]").waitFor();
+  await page.locator(".card-list").waitFor();
   await nav(page, "Pending").click();
   await page.getByRole("button", { name: "Done →", exact: true }).click();
   await wait(async () => (await board()).some((c) => c.status === "done"));
   await page.reload(); await page.locator(".connection").filter({ hasText: "online" }).waitFor();
   await nav(page, "Done").click();
-  await page.locator(".card-index").getByRole("button", { name: "Reopen", exact: true }).click();
+  await page.locator(".card-list").getByRole("button", { name: "Return to pending", exact: true }).click();
   await wait(async () => (await board()).every((c) => c.status === "open"));
   await nav(page, "Pending").click();
   await page.locator(".more-filters>summary").click();
   await nav(page, "All").click();
   const titleA = "A synthetic household task";
-  await row(page, titleA).getByRole("button", { name: "Trash", exact: true }).click();
+  await row(page, titleA).locator(".card-more>summary").click();
+  await row(page, titleA).getByRole("button", { name: "Move to Trash", exact: true }).click();
   await wait(async () => Boolean((await board()).find((c) => c.id === "ux-1").deleted_at));
   await page.waitForTimeout(8300);
   await undo(page).click();
   await wait(async () => !(await board()).find((c) => c.id === "ux-1").deleted_at);
-  await row(page, titleA).getByRole("button", { name: "Trash", exact: true }).click();
+  await row(page, titleA).locator(".card-more>summary").click();
+  await row(page, titleA).getByRole("button", { name: "Move to Trash", exact: true }).click();
   await wait(async () => Boolean((await board()).find((c) => c.id === "ux-1").deleted_at));
   await page.reload(); await nav(page, "Trash").click();
-  await row(page, titleA).getByRole("button", { name: "Restore", exact: true }).click();
+  await row(page, titleA).getByRole("button", { name: "Restore card", exact: true }).click();
   await wait(async () => !(await board()).find((c) => c.id === "ux-1").deleted_at);
   await pass("Delete Undo survives 8.3s; Done/Reopen and Trash/Restore recover exact cards after reload on mobile");
 
@@ -266,10 +271,10 @@ try {
   assert.equal(await page.getByRole("dialog").count(), 0);
   assert.equal(await page.evaluate(() => location.hash), "#synthetic-link");
   await page.getByRole("searchbox", { name: "Search cards" }).fill("");
-  await page.getByRole("button", { name: "Find any card", exact: true }).click();
-  await page.waitForFunction(() => document.activeElement === document.querySelector("[name=palette]"));
+  await page.keyboard.press("Meta+k");
+  await page.waitForFunction(() => document.activeElement === document.querySelector("[name=search]"));
   await page.keyboard.press("Escape");
-  assert.equal(await page.getByRole("button", { name: "Find any card", exact: true }).evaluate((el) => el === document.activeElement), true);
+  assert.equal(await page.locator("[name=search]").evaluate((el) => el === document.activeElement), true);
   await pass("Native editor text Undo stays native; preview links participate in Tab containment; review link taps do not open editor; background inert; editor/search entry, Escape and focus return work");
   await context.close();
 
@@ -282,11 +287,11 @@ try {
   const positions = (await board()).map((c) => [c.id, c.pos_x, c.pos_y]);
   const a = await dp.locator(".card-index").boundingBox(), b = await dp.locator(".activity-feed").boundingBox();
   assert.ok(a.x + a.width <= b.x);
-  await row(dp, titleA).getByRole("button", { name: "Done", exact: true }).click();
+  await row(dp, titleA).getByRole("button", { name: "Mark complete", exact: true }).click();
   await status("ux-1", "done");
   await dp.locator("iframe[title='Free paper board']").focus();
   await dp.keyboard.press("Control+z"); await status("ux-1", "open");
-  await row(dp, titleA).getByRole("button", { name: "Done", exact: true }).click(); await status("ux-1", "done");
+  await row(dp, titleA).getByRole("button", { name: "Mark complete", exact: true }).click(); await status("ux-1", "done");
   await dp.getByRole("searchbox", { name: "Search cards" }).focus();
   await dp.keyboard.type("native search typing");
   await dp.keyboard.press("Meta+z");
@@ -305,14 +310,14 @@ try {
     await dp.setViewportSize({ width, height });
     for (const scope of ["Pending", "Done", "Trash"]) {
       await nav(dp, scope).click();
-      if (scope !== "Pending") await dp.locator(".card-index[open]").waitFor();
+      if (scope !== "Pending") await dp.locator(".card-list").waitFor();
       await dp.locator(".more-filters>summary").click();
       const measured = await dp.evaluate(() => {
         const rect = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
         return { viewport: { width: innerWidth, height: innerHeight }, documentWidth: document.documentElement.scrollWidth,
           nav: rect(document.querySelector("nav")), main: rect(document.querySelector("main")),
           targets: [...document.querySelectorAll("header button,nav button,nav summary,nav select,.review-actions button,.card-index>summary,.activity-feed>summary")]
-            .filter((el) => el.getClientRects().length).map((el) => ({ label: el.textContent.trim(), ...rect(el) })) };
+            .filter((el) => el.checkVisibility()).map((el) => ({ label: el.textContent.trim(), ...rect(el) })) };
       });
       geometry.push({ scope, ...measured });
       assert.ok(measured.documentWidth <= width);
@@ -329,6 +334,7 @@ try {
   const sharing = await device(), sp = sharing.page;
   await ready(sp);
   const shareButton = sp.getByRole("button", { name: "Share board", exact: true });
+  await sp.locator(".app-more>summary").click();
   await shareButton.click();
   await sp.waitForFunction(() => document.activeElement === document.querySelector(".sharing input"));
   await sp.keyboard.press("Shift+Tab");
@@ -336,7 +342,8 @@ try {
   await sp.getByRole("button", { name: "Change board key…", exact: true }).focus(); await sp.keyboard.press("Tab");
   assert.equal(await sp.getByRole("button", { name: "Close sharing", exact: true }).evaluate((el) => el === document.activeElement), true);
   await sp.keyboard.press("Escape");
-  assert.equal(await shareButton.evaluate((el) => el === document.activeElement), true);
+  assert.equal(await sp.locator(".app-more>summary").evaluate((el) => el === document.activeElement), true);
+  await sp.locator(".app-more>summary").click();
   await shareButton.click();
   let requests = 0, failRotation = true;
   await sp.route("**/api/rotate", async (route) => {
@@ -364,7 +371,7 @@ try {
   await sp.getByRole("img", { name: "Board access QR code", exact: true }).waitFor();
   assert.equal(requests, 2);
   await sp.getByRole("button", { name: "Close sharing", exact: true }).click();
-  assert.equal(await shareButton.evaluate((el) => el === document.activeElement), true);
+  assert.equal(await sp.locator(".app-more>summary").evaluate((el) => el === document.activeElement), true);
   await sharing.context.close();
   await pass("Sharing focus trap/return/Escape, deliberate cancel/confirm, in-dialog failure, slow duplicate-submit prevention and successful SYNTHETIC-only key rotation");
   assert.deepEqual(errors, []);

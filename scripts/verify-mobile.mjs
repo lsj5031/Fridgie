@@ -103,14 +103,14 @@ try {
   await page.mouse.up();
   await wait(async () => (await board()).find((c) => c.id === "mobile-1").status === "done");
   await page.waitForTimeout(8300);
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.locator(".undo").getByRole("button", { name: /^Undo / }).click();
   await wait(async () => (await board()).find((c) => c.id === "mobile-1").status === "open");
   await page.waitForFunction(() => document.querySelector(".review-card h1")?.textContent === "A synthetic household task");
   const beforeLater = await board();
   await startDrag(page, -130); await page.mouse.up();
-  await page.getByRole("button", { name: "Undo Later", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Undo next card", exact: true }).waitFor();
   assert.deepEqual(await board(), beforeLater);
-  await page.getByRole("button", { name: "Undo Later", exact: true }).click();
+  await page.getByRole("button", { name: "Undo next card", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".review-card h1")?.textContent === "A synthetic household task");
   pass("Original right tear commits only on release; Undo survives 8.3s; left Later/Undo remain server-write-free");
 
@@ -127,11 +127,11 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startDrag(page, -130);
   assert.equal(await page.locator(".review-surface").evaluate((el) => getComputedStyle(el).transform), "none");
-  await page.mouse.up(); await page.getByRole("button", { name: "Undo Later", exact: true }).click();
+  await page.mouse.up(); await page.getByRole("button", { name: "Undo next card", exact: true }).click();
   await page.getByRole("button", { name: "Done →", exact: true }).click();
-  await page.getByRole("button", { name: "Undo", exact: true }).waitFor();
+  await page.locator(".undo").getByRole("button", { name: /^Undo / }).waitFor();
   assert.ok(peels.length > 0); assert.ok(peels.every((p) => p === 0), JSON.stringify(peels));
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.locator(".undo").getByRole("button", { name: /^Undo / }).click();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   pass("In-session reduced motion removes left transform and all host completion/progressive curl");
 
@@ -146,7 +146,7 @@ try {
       const rect = (el) => { const r = el.getBoundingClientRect(); return { x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height }; };
       return { width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,nav:rect(document.querySelector("nav")),main:rect(document.querySelector("main")),
         headerPadding:getComputedStyle(document.querySelector("header")).paddingTop,
-        targets:[...document.querySelectorAll("header button,nav button,nav summary,nav select,.review-actions button")].filter((el) => el.getClientRects().length).map((el) => ({ label:el.textContent.trim(),...rect(el) })) };
+        targets:[...document.querySelectorAll("header button,header summary,nav button,nav summary,nav select,.review-actions button")].filter((el) => el.checkVisibility()).map((el) => ({ label:el.textContent.trim(),...rect(el) })) };
     });
     geometry.push(measurement);
     assert.ok(measurement.scrollWidth <= width);
@@ -156,13 +156,28 @@ try {
       assert.ok(target.x >= 20 && target.right <= width - 20, target.label);
     }
     await page.locator(".more-filters>summary").click();
-    for (const dialog of ["editor","sharing","palette"]) {
-      const opener = dialog === "editor" ? page.getByRole("button", { name:"+ New card",exact:true }) : dialog === "sharing" ? page.getByRole("button", { name:"Share board",exact:true }) : page.getByRole("button", { name:"Find any card",exact:true });
+    // Closed <details> descendants can retain rectangles in Chrome's hidden
+    // content box. Measure the menu only when it is actually visible.
+    await page.locator(".app-more>summary").click();
+    const menu = await page.locator(".app-more-content").boundingBox();
+    assert.ok(menu.x >= 20 && menu.x + menu.width <= width - 20);
+    assert.ok(menu.y >= 24 && menu.y + menu.height <= height - 18);
+    for (const button of await page.locator(".app-more-content>button").all()) {
+      const box = await button.boundingBox(); assert.ok(box.width >= 44 && box.height >= 44);
+    }
+    await page.locator(".app-more>summary").click();
+    // Search is now the single inline field, not a second modal/search entry.
+    await page.keyboard.press("Meta+k");
+    assert.equal(await page.locator("[name=search]").evaluate((el) => el === document.activeElement), true);
+    await page.keyboard.press("Escape");
+    for (const dialog of ["editor","sharing"]) {
+      if (dialog === "sharing") await page.locator(".app-more>summary").click();
+      const opener = dialog === "editor" ? page.getByRole("button", { name:"+ New card",exact:true }) : page.getByRole("button", { name:"Share board",exact:true });
       await opener.click();
       const surface = page.getByRole("dialog");
       const box = await surface.boundingBox();
       assert.ok(box.y >= 24 && box.y + box.height <= height - 18 + 1, `${dialog} viewport ${width}×${height}`);
-      const close = page.getByRole("button", { name:dialog === "editor" ? "Close editor" : dialog === "sharing" ? "Close sharing" : "Close search",exact:true });
+      const close = page.getByRole("button", { name:dialog === "editor" ? "Close editor" : "Close sharing",exact:true });
       await close.scrollIntoViewIfNeeded();
       assert.ok((await close.boundingBox()).y >= 24);
       if (dialog === "editor") {
@@ -199,11 +214,14 @@ try {
   await tp.locator(".card-reading a").tap();
   assert.equal(await tp.evaluate(() => location.hash),"#reading-link");
   assert.equal(await tp.getByRole("dialog").count(),0);
-  await tp.getByRole("button",{name:"Edit",exact:true}).tap();
+  await tp.getByRole("button",{name:"Details",exact:true}).tap();
+  await tp.getByRole("dialog",{name:"Card details"}).getByRole("button",{name:"Edit",exact:true}).tap();
   for (const selector of [".editor textarea[name=title]",".editor textarea[name=body]",".editor select"]) {
     for (const font of await tp.locator(selector).evaluateAll((els) => els.map((el) => parseFloat(getComputedStyle(el).fontSize)))) assert.ok(font >= 16);
   }
   await tp.getByRole("button",{name:"Close editor",exact:true}).tap();
+  await tp.getByRole("button",{name:"Close details",exact:true}).tap();
+  await tp.locator(".app-more>summary").tap();
   const share = tp.getByRole("button",{name:"Share board",exact:true});
   const unpressed = await share.evaluate((el) => getComputedStyle(el).backgroundColor);
   await share.hover();

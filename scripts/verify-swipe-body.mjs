@@ -105,8 +105,8 @@ try {
   receipts.push({ point: "title-completed", board: await board() });
   pass("Trusted CDP touch starts on BODY title, holds original tear without a write, completes on release");
   assert.ok(events.some((event) => event.type === "pointerdown" && event.target === "H1" && event.trusted && event.pointerType === "touch"));
-  const undo = () => page.getByRole("button", { name: "Undo", exact: true }).click();
-  const undoLater = () => page.getByRole("button", { name: "Undo Later", exact: true }).click();
+  const undo = () => page.locator(".undo").getByRole("button", { name: /^Undo / }).click();
+  const undoLater = () => page.getByRole("button", { name: "Undo next card", exact: true }).click();
   const prose = ".card-reading .markdown p:first-child";
   const currentLocal = () => page.evaluate(() => new Promise((resolve, reject) => {
     const request = indexedDB.open("fridgie-v1", 1);

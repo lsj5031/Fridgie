@@ -42,7 +42,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${runtime.base}/#key=${runtime.key}`).catch(() => { throw new Error("Local navigation failed"); });
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online");
-  const count = (name) => page.locator("nav .filters button").filter({ hasText: new RegExp(`^${name}$`) }).locator(".filter-count").getAttribute("data-count");
+  const count = (name) => page.locator(name === "Trash" ? ".app-more button" : "nav .filters button").filter({ hasText: new RegExp(`^${name}$`) }).locator(".filter-count").getAttribute("data-count");
   assert.deepEqual(await Promise.all(["Pending", "Done", "Notes", "Trash", "All"].map(count)), ["2", "1", "2", "1", "3"]);
   const tags = await page.locator("nav select option").allTextContents();
   assert.ok(tags.includes("+Home (2)"));
@@ -51,9 +51,11 @@ try {
   await page.getByLabel("Project or context filter").selectOption("project:Home");
   await page.locator(".card-index>summary").click();
   await page.locator(".card-index").getByRole("button", { name: "The weekend", exact: true }).click();
+  await page.getByRole("dialog", { name: "Card details" }).getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   assert.equal(await page.getByRole("button", { name: "Preview", exact: true }).getAttribute("aria-pressed"), "true");
   await page.getByRole("button", { name: "Close editor" }).click();
+  await page.getByRole("button", { name: "Close details" }).click();
   await page.locator(".activity-feed summary").click();
   await page.waitForFunction(() => {
     const prefs = JSON.parse(localStorage.getItem("fridgie-view"));
@@ -89,9 +91,9 @@ try {
   pass("Live actor activity uses committed action/actor identities; consecutive matching saves coalesce, actor/action changes remain distinct and counts update");
   const focus = page.locator(".activity-feed li").first().getByRole("button", { name: "Kitchen shopping" });
   await focus.click();
-  await page.getByRole("dialog", { name: "Edit card" }).waitFor();
+  await page.getByRole("dialog", { name: "Card details" }).waitFor();
   assert.equal((await board()).items.find((card) => card.id === "task").status, "done");
-  await page.getByRole("button", { name: "Close editor" }).click();
+  await page.getByRole("button", { name: "Close details" }).click();
   for (let i = 0; i < 30; i++) await send("create", `activity-${i}`, { title: `Agent card ${i}` }, "agent");
   await waitFor(async () => await page.locator(".activity-feed li").count() === 24);
   await waitFor(async () => Number(await page.locator(".activity-feed li").first().getAttribute("data-seq")) === (await board()).eventSeq);

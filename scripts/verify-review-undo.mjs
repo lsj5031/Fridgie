@@ -36,8 +36,8 @@ try {
   page.setDefaultTimeout(6000);
   page.on("pageerror", (error) => errors.push(error.message));
   const search = page.getByRole("searchbox", { name: "Search cards" });
-  const later = page.getByRole("button", { name: "Later in this pass", exact: true });
-  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const later = page.getByRole("button", { name: "Next card", exact: true });
+  const undo = page.locator(".undo").getByRole("button", { name: /^Undo / });
   const top = async (title) => page.waitForFunction((title) => document.querySelector(".review-card h1")?.textContent === title, title);
   const queueOne = async () => assert.equal(await page.locator(".review-heading").innerText(), "THE DAILY STACK\n1 to review");
   const reload = async () => {
@@ -56,7 +56,7 @@ try {
   });
   const beforeLater = await board();
   await later.click();
-  await page.getByRole("button", { name: "Undo Later", exact: true }).click();
+  await page.getByRole("button", { name: "Undo next card", exact: true }).click();
   await top("Milk");
   await page.screenshot({ path: path.join(evidence, "later-undo.png"), fullPage: true });
   await queueOne();
