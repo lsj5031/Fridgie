@@ -1,0 +1,33 @@
+{
+  "date": "2026-10-31",
+  "sourceCommit": "0346ccfc265461e1e6a5043db506deefda49279b",
+  "cloudVersion": "adc9d1e9-a7c1-419c-8c58-e5e28f03568b",
+  "url": "https://fridgie.8scms9knt8xcaev53874.workers.dev",
+  "checks": [
+    "Anonymous data access rejected",
+    "Desktop and mobile-size browsers authenticate; key fragment cleared and secure HttpOnly cookie set",
+    "All 19 cards match every source field",
+    "Cloud writes broadcast over WSS to second browser; duplicate operation commits once",
+    "Temporary card removed; reload retains 19 imported cards",
+    "PWA manifest and service worker available over HTTPS"
+  ],
+  "import": {
+    "cards": 19,
+    "open": 17,
+    "done": 2,
+    "allFieldsEqual": true,
+    "duplicateImportNoOp": true,
+    "sourceRowsUnchanged": true
+  },
+  "resources": [
+    "Worker",
+    "static assets",
+    "one SQLite Durable Object"
+  ],
+  "accountSubscriptionsAfterDeploy": [],
+  "limitations": [
+    "No physical iOS/Android installation or native touch acceptance",
+    "Mutation testing remains unavailable"
+  ],
+  "privateEvidence": "Screenshots, database backup, exports and device credentials remain outside Git in the Mac account private data directory."
+}
