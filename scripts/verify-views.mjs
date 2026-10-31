@@ -42,13 +42,14 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${runtime.base}/#key=${runtime.key}`).catch(() => { throw new Error("Local navigation failed"); });
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online");
-  const count = (name) => page.getByRole("navigation", { name: "Board filters" }).getByRole("button", { name, exact: true }).locator(".filter-count").getAttribute("data-count");
+  const count = (name) => page.locator("nav .filters button").filter({ hasText: new RegExp(`^${name}$`) }).locator(".filter-count").getAttribute("data-count");
   assert.deepEqual(await Promise.all(["Pending", "Done", "Notes", "Trash", "All"].map(count)), ["2", "1", "2", "1", "3"]);
   const tags = await page.locator("nav select option").allTextContents();
   assert.ok(tags.includes("+Home (2)"));
   assert.ok(!tags.some((tag) => tag.includes("Other")));
+  await page.locator(".more-filters>summary").click();
   await page.getByLabel("Project or context filter").selectOption("project:Home");
-  await page.locator(".card-index summary").click();
+  await page.locator(".card-index>summary").click();
   await page.locator(".card-index").getByRole("button", { name: "The weekend", exact: true }).click();
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   assert.equal(await page.getByRole("button", { name: "Preview", exact: true }).getAttribute("aria-pressed"), "true");
@@ -61,6 +62,7 @@ try {
   const before = await board();
   await page.reload();
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online");
+  await page.locator(".more-filters>summary").click();
   assert.equal(await page.getByLabel("Project or context filter").inputValue(), "project:Home");
   assert.equal(await page.locator(".card-index").getAttribute("open"), "");
   assert.equal(await page.locator(".activity-feed").getAttribute("open"), "");
@@ -106,6 +108,7 @@ try {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.reload();
+  await page.locator(".more-filters>summary").click();
   await page.getByLabel("Project or context filter").waitFor();
   assert.equal(await page.getByLabel("Project or context filter").inputValue(), "project:Home");
   await waitFor(async () => await page.locator(".activity-feed li").count() === 24);

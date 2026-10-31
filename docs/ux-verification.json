@@ -1,0 +1,85 @@
+{
+  "status": "completed",
+  "base": "516fd6b1c39ddfbabc1fc2416ea3ef05a5bec3a1",
+  "branch": "fix/impeccable-ux",
+  "worktree": "~/Code/fridgie-ux",
+  "impeccable": "df3a4abe7d0840d5f60324812c432e00b66a4e75",
+  "baselineHeuristics": { "score": 24, "maximum": 40, "scored": 10 },
+  "priorities": [
+    { "id": 1, "status": "fixed", "behavior": "Persistent session last-action Undo, queue-only Undo Later, native text undo preserved, guarded server acknowledgement/rejection, durable reload routes" },
+    { "id": 2, "status": "fixed", "behavior": "Deliberate durable invalid-draft exit or confirmed discard; local failures retain text, copy and retry" },
+    { "id": 3, "status": "fixed", "behavior": "Disclosed secondary scopes, measured targets, actual-height layout, coordinated utilities without card coordinate changes" },
+    { "id": 4, "status": "fixed", "behavior": "Loading/empty/search/pass distinctions, specific outcomes, readable retained conflicts, renderer baseline normalization" },
+    { "id": 5, "status": "fixed", "behavior": "Consistent modal focus including preview links and all-controls-disabled busy state; local sharing errors/loading, duplicate-submit latch and deliberate synthetic-tested rotation" }
+  ],
+  "checks": [
+    { "command": "npm run check", "status": "passed", "existing": true },
+    { "command": "npm run build", "status": "passed", "existing": true },
+    { "command": "npm test", "status": "passed", "tests": 39, "existing": true },
+    { "command": "npm run test:product", "status": "passed", "existing": true },
+    { "command": "npm run test:editor", "status": "passed", "existing": true, "updated": true },
+    { "command": "npm run test:parity", "status": "passed", "existing": true, "updated": true },
+    { "command": "npm run test:views", "status": "passed", "existing": true, "updated": true },
+    { "command": "npm run test:boundaries", "status": "passed", "existing": true, "updated": true },
+    { "command": "npm run test:recovery", "status": "passed", "existing": true },
+    { "command": "npm run test:cli", "status": "passed", "existing": true },
+    { "command": "npm run test:browser", "status": "passed", "groups": 15, "existing": true, "updated": true },
+    { "command": "npm run test:tls-qr", "status": "passed", "existing": true },
+    { "command": "npm run test:ux", "status": "passed", "groups": 12, "existing": false }
+  ],
+  "measurements": {
+    "undoDelayMs": 8300,
+    "viewportScopeCombinations": 12,
+    "viewports": ["320x700", "390x844", "700x360", "720x500"],
+    "scopes": ["Pending", "Done", "Trash"],
+    "maxHorizontalOverflowPx": 0,
+    "minimumFrequentTargetHeightPx": 44,
+    "minimumFrequentTargetWidthPx": 44,
+    "savedCardPositionsUnchanged": true,
+    "expandedDesktopUtilitiesOverlap": false
+  },
+  "detector": {
+    "sourceExit": 0,
+    "sourceFindings": 0,
+    "renderedStates": 5,
+    "renderedFindingInstances": 6,
+    "intentionalCreamPaletteInstances": 5,
+    "nonblockingSharingStragglerAdvisories": 1,
+    "unresolvedActionablePrimaryFindings": 0,
+    "browserInjectionSucceeded": true,
+    "userVisibleOverlayClaimed": false,
+    "method": "Pinned in-page impeccableDetectAsync; cancelled CDP path not retried",
+    "globalIgnoresAdded": false
+  },
+  "evidenceRoot": "~/code/fridgie-runner/ux",
+  "behaviorResults": "implementation-evidence/accepted/results.json",
+  "fullBrowserEvidence": "regression-evidence/browser-1793410554991",
+  "recording": {
+    "path": "implementation-evidence/accepted/page@b596a5c039f2acce5468913a4fb1ee01.webm",
+    "durationSeconds": 23.76,
+    "bytes": 1706277,
+    "dimensions": "390x844",
+    "codec": "vp9",
+    "inspectedDecodedFrames": true,
+    "kind": "raw ordered synthetic interaction evidence"
+  },
+  "failedAttemptsResolved": [
+    "Concurrent Wrangler shared internal socket collision; isolated suites rerun serially",
+    "Nested summary selector and hidden-count accessible-name test mismatches; harness corrected and passed"
+  ],
+  "cancelledAttempt": "CDP detector Execute cancelled by user before launch; replaced with authorized in-page detector, no debugging port opened",
+  "remainingGaps": [
+    "Native iOS, Android, Safari and VoiceOver unavailable",
+    "720x500 is zoom-equivalent reflow, not actual browser zoom measurement",
+    "mutator tool unavailable; no mutation-tool pass claimed",
+    "Session-local last-action Undo and Later queue, not arbitrary edit/movement/history undo"
+  ],
+  "skippedSuites": ["test:data", "test:origins", "test:runtime"],
+  "serversStopped": true,
+  "unrelatedListenerPreserved": "openclaw-node loopback 18799",
+  "productionAccess": false,
+  "productionMutations": false,
+  "dependenciesAdded": false,
+  "pushed": false,
+  "deployed": false
+}

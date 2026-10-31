@@ -14,7 +14,7 @@ const page = await context.newPage();
 page.on("pageerror", (error) => errors.push(error.message));
 const shot = (name) => page.screenshot({ path: path.join(evidence, `${name}.png`) });
 async function openIndex() {
-  if (!await page.locator(".card-index").evaluate((el) => el.open)) await page.locator(".card-index summary").click();
+  if (!await page.locator(".card-index").evaluate((el) => el.open)) await page.locator(".card-index>summary").click();
 }
 const poll = async (fn) => {
   for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((resolve) => setTimeout(resolve, 100)); }
@@ -23,10 +23,10 @@ const poll = async (fn) => {
 try {
   await page.goto(`${runtime.base}/#key=${runtime.key}`).catch(() => { throw new Error("Local navigation failed"); });
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent.includes("online"));
-  await page.getByText("All clear.", { exact: true }).waitFor();
+  await page.getByText("No pending cards.", { exact: true }).waitFor();
   assert.equal(await page.locator(".stack-edge").count(), 0);
   await shot("empty");
-  pass("Empty authenticated board shows all-clear without phantom card edges");
+  pass("Empty authenticated board shows no pending cards without phantom card edges");
   const response = await context.request.post(`${runtime.base}/api/operations`, {
     headers: { Origin: runtime.base }, data: { id: crypto.randomUUID(), type: "create", cardId: "boundary-one", base: 0, value: { title: "Only one card", body_md: "A **real** task.\n\n<script>window.fridgieXss=true</script>\n<img src=x onerror='window.fridgieXss=true'>" } },
   });
@@ -40,7 +40,7 @@ try {
   await page.getByRole("button", { name: "Later in this pass" }).click();
   await page.getByRole("heading", { name: "Only one card" }).waitFor();
   await page.getByRole("button", { name: "Later in this pass" }).click();
-  await page.getByRole("heading", { name: "Room to breathe." }).waitFor();
+  await page.getByRole("heading", { name: "Pass complete." }).waitFor();
   await page.getByRole("button", { name: "Review remainder" }).click();
   await page.getByRole("heading", { name: "Only one card" }).waitFor();
   pass("Single-card left postponement terminates; explicit remainder starts a new pass");
@@ -52,10 +52,10 @@ try {
   const box = await page.locator(".review-card").boundingBox();
   await page.mouse.move(box.x + 30, box.y + 120); await page.mouse.down();
   await page.mouse.move(box.x + 160, box.y + 120, { steps: 12 }); await page.mouse.up();
-  await page.getByText("All clear.", { exact: true }).waitFor();
+  await page.getByText("No pending cards.", { exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent.includes("1 saved locally"));
   await page.reload();
-  await page.getByText("All clear.", { exact: true }).waitFor();
+  await page.getByText("No pending cards saved here.", { exact: true }).waitFor();
   await shot("offline-swipe-reload");
   await context.setOffline(false); await page.locator(".connection").click();
   await poll(async () => {
@@ -72,6 +72,7 @@ try {
   await openIndex();
   await page.getByRole("button", { name: "Reopen", exact: true }).click();
   await poll(async () => (await (await context.request.get(`${runtime.base}/api/board`)).json()).items[0].status === "open");
+  await page.locator(".more-filters>summary").click();
   await page.getByRole("button", { name: "All", exact: true }).click();
   await openIndex();
   await page.getByRole("button", { name: "Archive", exact: true }).last().click();

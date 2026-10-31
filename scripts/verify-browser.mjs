@@ -97,7 +97,7 @@ try {
     await page.getByRole("button", { name: "Later in this pass" }).click();
     await page.waitForTimeout(100);
   }
-  await page.getByText("Room to breathe.", { exact: true }).waitFor();
+  await page.getByText("Pass complete.", { exact: true }).waitFor();
   await shot("finite-pass-remainder");
   assert.equal((await board()).filter((card) => card.status === "open").length, 3);
   pass("Left swipe postpones once within finite pass; remainder shown; no due-date or desktop coordinate mutation");
@@ -147,7 +147,7 @@ try {
   await page.getByRole("button", { name: /saved conflict drafts/ }).waitFor();
   assert.equal((await board()).find((card) => card.id === current.id).body_md, "Remote body wins this revision.");
   await page.getByRole("button", { name: /saved conflict drafts/ }).click();
-  await page.getByText(/My body is not silently lost/).waitFor();
+  await page.locator(".draft-body").filter({ hasText: "My body is not silently lost" }).waitFor();
   await shot("retained-conflict-draft");
   pass("Editor pins opening revision; remote body not overwritten and local body retained visibly as conflict draft");
 

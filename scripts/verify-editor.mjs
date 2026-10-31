@@ -36,7 +36,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${runtime.base}/#key=${runtime.key}`).catch(() => { throw new Error("Local navigation failed"); });
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online");
-  await page.locator(".card-index summary").click();
+  await page.locator(".card-index>summary").click();
   await page.getByRole("button", { name: "owner-a", exact: true }).click();
   await page.locator("[name=body]").fill("Autosaved without pressing Save.");
   await waitFor(async () => (await board()).find((card) => card.id === "owner-a").body_md === "Autosaved without pressing Save.");
@@ -104,10 +104,12 @@ try {
   await page.locator("[name=title]").fill("");
   await page.locator("[name=body]").fill("Invalid title draft must remain recoverable.");
   await page.keyboard.press("Escape");
-  await page.getByRole("alert").filter({ hasText: "A title is needed" }).waitFor();
+  await page.getByText("Leave without saving a card?", { exact: true }).waitFor();
   assert.equal(await page.getByRole("dialog").count(), 1);
   await waitFor(async () => Object.values((await local(page)).editors || {}).some((draft) => draft.value.body_md === "Invalid title draft must remain recoverable."));
-  await page.screenshot({ path: path.join(evidence, "dirty-close-veto.png"), fullPage: true });
+  await page.screenshot({ path: path.join(evidence, "dirty-close-choice.png"), fullPage: true });
+  await page.getByRole("button", { name: "Keep draft & leave", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
   page.on("dialog", (dialog) => dialog.accept());
   await page.reload();
   await page.getByRole("region", { name: "Unsaved editor drafts" }).waitFor();
@@ -116,7 +118,7 @@ try {
   await page.locator("[name=title]").fill("Recovered owner-a");
   await page.keyboard.press("Escape");
   await waitFor(async () => (await board()).find((card) => card.id === "owner-a").body_md === "Invalid title draft must remain recoverable.");
-  pass("Dirty invalid close is vetoed; owner-bound draft survives reload and explicit recovery without text loss");
+  pass("Dirty invalid close offers deliberate leave with durable owner-bound draft; reload recovery retains exact text");
   assert.deepEqual(errors, []);
   await writeFile(path.join(evidence, "results.json"), JSON.stringify({ passed: true, checks, errors, level: "rendered synthetic; real API/IndexedDB; delayed transport" }, null, 2));
 } catch (error) {

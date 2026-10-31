@@ -4,6 +4,7 @@ import DOMPurify from "dompurify";
 import { colors, titleSyntax, parseTitle, type Card } from "../shared/model.ts";
 import { changeLocal, enqueue, type EditorDraft } from "./sync.ts";
 import { keyboardAction } from "./keyboard.ts";
+import { modalFocus } from "./modal.ts";
 
 export const safeMarkdown = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: false }), { FORBID_TAGS: ["img", "iframe"], FORBID_ATTR: ["style"] });
 export function Editor(props: {
@@ -26,6 +27,10 @@ export function Editor(props: {
   const [message, setMessage] = createSignal("");
   const [error, setError] = createSignal("");
   const [closing, setClosing] = createSignal(false);
+  const [leave, setLeave] = createSignal(false);
+  const [discard, setDiscard] = createSignal(false);
+  const invalidTitle = () => !parseTitle(title()).title;
+  let surface!: HTMLElement;
   function togglePreview() {
     const next = !preview();
     setPreview(next);
@@ -36,9 +41,9 @@ export function Editor(props: {
     title: title(), body_md: body(), color: color(), kind: kind(),
     ...(type === "create" && props.position ? { pos_x: props.position.x, pos_y: props.position.y } : {}),
   });
-  function serial(job: () => Promise<void>) {
+  function serial<T>(job: () => Promise<T>) {
     const result = writes.then(job);
-    writes = result.catch((error) => { setError(String(error)); setMessage("Draft not yet saved. Keep this editor open."); });
+    writes = result.then(() => {}, () => { setError("Could not save on this device. Keep this editor open, retry, or copy your text."); setMessage(""); });
     return result;
   }
   function changed(patch: EditorDraft["value"] = {}) {
@@ -51,9 +56,13 @@ export function Editor(props: {
     // Each editor owns a separate record; an old save can never clear a
     // different owner's record or a newer typing generation.
     void serial(async () => {
-      await changeLocal((state) => ({ ...state, editors: { ...state.editors,
-        [owner]: { owner, cardId, base, after, type, generation: revision, value: captured },
-      } }));
+      await changeLocal((state) => {
+        const editors = { ...state.editors,
+          [owner]: { owner, cardId, base, after, type, generation: revision, value: captured },
+        };
+        if (recovered) delete editors[recovered.owner];
+        return { ...state, editors };
+      });
       if (generation === revision) setMessage("Draft kept on this device");
     }).catch(() => {});
     clearTimeout(timer);
@@ -63,8 +72,8 @@ export function Editor(props: {
     clearTimeout(timer);
     const revision = generation, captured = value();
     return serial(async () => {
-      if (revision <= saved) return;
-      if (!parseTitle(String(captured.title)).title) throw new Error("A title is needed to save. Your draft is kept on this device.");
+      if (revision <= saved) return true;
+      if (!parseTitle(String(captured.title)).title) return false;
       // A queued create may have committed since this flush was captured.
       // Desktop placement belongs only to create, never to its later edit.
       const { pos_x: _x, pos_y: _y, ...content } = captured;
@@ -76,19 +85,60 @@ export function Editor(props: {
       type = "edit";
       saved = revision;
       if (generation === revision) setMessage("Saved locally · sync status above");
+      return true;
     });
   }
   async function close() {
     setClosing(true);
     try {
-      do { await flush(); } while (saved < generation);
+      if (generation > saved && invalidTitle()) { setLeave(true); return; }
+      do { if (!await flush()) { setLeave(true); return; } } while (saved < generation);
       props.onClose();
     } catch { /* Keep failed dirty owner editable. */ }
     finally { setClosing(false); }
   }
+  async function keepDraft() {
+    if (closing()) return;
+    setClosing(true);
+    clearTimeout(timer);
+    try {
+      await serial(async () => {
+        await changeLocal((state) => ({ ...state, editors: { ...state.editors,
+          [owner]: { owner, cardId, base, after, type, generation, value: value() },
+        } }));
+        if (recovered) await changeLocal((state) => {
+          const editors = { ...state.editors }; delete editors[recovered.owner]; return { ...state, editors };
+        });
+      });
+      props.onClose();
+    } catch { /* Text remains mounted; never claim a failed write was kept. */ }
+    finally { setClosing(false); }
+  }
+  async function discardDraft() {
+    if (closing()) return;
+    setClosing(true);
+    clearTimeout(timer);
+    try {
+      await serial(async () => { await changeLocal((state) => {
+        const editors = { ...state.editors };
+        delete editors[owner];
+        if (recovered) delete editors[recovered.owner];
+        return { ...state, editors };
+      }); });
+      props.onClose();
+    } catch { /* Keep the text if durable removal failed. */ }
+    finally { setClosing(false); }
+  }
+  async function copyDraft() {
+    try { await navigator.clipboard.writeText(`${title()}\n\n${body()}`); setMessage("Text copied. You can paste it somewhere safe."); }
+    catch { setError("Copy was unavailable. Select the title and notes to copy them manually."); }
+  }
   async function navigate(action: string) {
     setClosing(true);
-    try { do { await flush(); } while (saved < generation); props.onClose(); props.onAction(action, cardId); }
+    try {
+      if (generation > saved && invalidTitle()) { setLeave(true); return; }
+      do { if (!await flush()) { setLeave(true); return; } } while (saved < generation); props.onClose(); props.onAction(action, cardId);
+    }
     catch { /* The dirty owner must stay mounted after a failed local save. */ }
     finally { setClosing(false); }
   }
@@ -99,16 +149,16 @@ export function Editor(props: {
     void close();
   }
   onSettled(() => {
-    titleField.focus();
+    const releaseFocus = modalFocus(surface, titleField);
     if (recovered || seed) changed();
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (generation > saved) { event.preventDefault(); event.returnValue = ""; }
     };
     window.addEventListener("beforeunload", beforeUnload);
-    return () => { clearTimeout(timer); window.removeEventListener("beforeunload", beforeUnload); };
+    return () => { releaseFocus(); clearTimeout(timer); window.removeEventListener("beforeunload", beforeUnload); };
   });
   return <div class="scrim" onClick={(event) => { if (event.target === event.currentTarget) void close(); }}>
-    <section class="editor paper" role="dialog" aria-modal="true" aria-label={initial ? "Edit card" : "New card"} onKeyDown={(event) => {
+    <section ref={(el) => { surface = el; }} class="editor paper" role="dialog" aria-modal="true" aria-label={initial ? "Edit card" : "New card"} onKeyDown={(event) => {
       if (event.isComposing) return;
       if (event.key === "Escape") { event.preventDefault(); void close(); }
       const action = keyboardAction(event);
@@ -118,15 +168,11 @@ export function Editor(props: {
         if (action === "preview") togglePreview();
         else void navigate(action);
       }
-      if (event.key === "Tab") {
-        const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("input,textarea,button,select")).filter((el) => !el.hasAttribute("disabled"));
-        if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable.at(-1)?.focus(); }
-        if (!event.shiftKey && document.activeElement === focusable.at(-1)) { event.preventDefault(); focusable[0]?.focus(); }
-      }
     }}>
-      <form onSubmit={save}>
+      <form onSubmit={save} novalidate>
         <div class="card-head"><span>{initial ? `CARD / ${initial.short_id}` : "NEW CARD"}</span><button type="button" onClick={() => void close()} aria-label="Close editor">×</button></div>
-        <label>Title<textarea ref={(el) => { titleField = el; }} name="title" rows="2" value={title()} onInput={(event) => { setTitle(event.currentTarget.value); changed({ title: event.currentTarget.value }); }} required maxlength="2000" placeholder="(A) Get milk +home @shops" /></label>
+        <label>Title<textarea ref={(el) => { titleField = el; }} name="title" rows="2" value={title()} aria-invalid={invalidTitle() ? "true" : "false"} aria-describedby={invalidTitle() ? "title-error" : undefined} onInput={(event) => { setTitle(event.currentTarget.value); changed({ title: event.currentTarget.value }); }} required maxlength="2000" placeholder="(A) Get milk +home @shops" /></label>
+        <Show when={invalidTitle()}><p id="title-error" class="field-error">Add a title, not just +projects or @contexts, to save a card.</p></Show>
         <div class="editor-options"><label>Paper<select value={color()} onChange={(event) => { setColor(event.currentTarget.value as Card["color"]); changed({ color: event.currentTarget.value }); }}><For each={colors}>{(stock) => <option value={stock}>{stock}</option>}</For></select></label>
           <label>Kind<select value={kind()} onChange={(event) => { setKind(event.currentTarget.value as Card["kind"]); changed({ kind: event.currentTarget.value }); }}><option value="todo">Task</option><option value="note">Note</option></select></label>
           <button type="button" aria-pressed={preview() ? "true" : "false"} onClick={togglePreview}>Preview</button></div>
@@ -136,6 +182,16 @@ export function Editor(props: {
         <p class="hint">(A) priority · +project · @context · key:value</p>
         <p role="status" class="hint">{message()}</p>
         <Show when={error()}><p role="alert">{error()}</p></Show>
+        <Show when={leave() || error()}>
+          <div class="draft-exit"><p>Leave without saving a card?</p>
+            <button type="button" disabled={closing()} onClick={() => void keepDraft()}>Keep draft & leave</button>
+            <button type="button" onClick={() => void copyDraft()}>Copy text</button>
+            <button type="button" disabled={closing()} onClick={() => setDiscard(true)}>Discard unsaved changes</button>
+            <Show when={discard()}><p>Discard only this draft? Previously saved changes stay on the board.</p>
+              <button type="button" disabled={closing()} onClick={() => void discardDraft()}>Confirm discard draft</button>
+              <button type="button" onClick={() => setDiscard(false)}>Keep editing</button></Show>
+          </div>
+        </Show>
         <div class="editor-actions"><button type="button" onClick={() => void close()}>Close</button><button class="primary" disabled={closing()} type="submit">{closing() ? "Saving…" : "Save card"}</button></div>
       </form>
     </section>

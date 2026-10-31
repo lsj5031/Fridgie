@@ -22,6 +22,7 @@
     "test:origins": "node scripts/verify-origins.mjs",
     "test:cli": "node scripts/verify-cli.mjs",
     "test:views": "node scripts/verify-views.mjs",
+    "test:ux": "node scripts/verify-ux.mjs",
     "deploy": "cf deploy"
   },
   "dependencies": {
