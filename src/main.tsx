@@ -161,7 +161,7 @@ function App() {
         const id = await mutate(action.inverse, action.card.id, action.inverse === "status" ? { status: action.card.status } : {}, action.expected, action.after);
         setUndoRequest({ id, label: action.label });
       }
-      setReview(reconcileReview(action.review, visibleCards(await readLocal()).filter((card) => card.status === "open" && !card.deleted_at).map((card) => card.id)));
+      setReview(reconcileReview(action.review, pending().map((card) => card.id)));
       setFeedback(action.kind === "later" ? "Later undone · back in this pass" : "Undo saved on this device · waiting to sync");
       if (undo() === action) setUndo(null);
     } finally { changingUndo = false; setUndoing(false); }
