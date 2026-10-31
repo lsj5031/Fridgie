@@ -18,7 +18,11 @@ h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:500;letter-spacing
 html,body{overscroll-behavior-y:none}
 button,summary,.brand,.review-card .card-head,.review-card .card-foot{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .review-card .card-head,.review-card .card-foot{touch-action:pan-y pinch-zoom;cursor:grab;min-height:44px}
-.card-reading{user-select:text;-webkit-user-select:text;cursor:text}
+.card-reading{touch-action:pan-y pinch-zoom;user-select:text;-webkit-user-select:text;cursor:text}
+.swipe-feedback{position:absolute;top:calc(100% + 16px);left:0;right:0;display:flex;align-items:center;justify-content:center;gap:10px;pointer-events:none;font-size:14px;color:#141414}
+.swipe-feedback progress{width:64px;height:6px;accent-color:var(--blue)}
+/* Reserve feedback space so neither the label nor the buttons jump during a swipe. */
+.review-actions{margin-top:54px}
 button:not(:disabled):active,summary:active,.brand:active{background:#d9f24f;color:#141414}
 button.primary:not(:disabled):active{background:#142b93;color:white}
 @media(hover:hover) and (pointer:fine){button:not(:disabled):hover{background:#d9f24f;border-color:#141414}button.primary:not(:disabled):hover{background:#1c35ad}.filters button:not([aria-pressed=true]):hover{color:#141414}}

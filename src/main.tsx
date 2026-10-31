@@ -95,10 +95,11 @@ function App() {
   let changingUndo = false;
   let ignoreClickUntil = 0;
   let captureVersion = 0;
-  let gesture: { id: number; x: number; y: number; cardId: string; axis: "horizontal" | "vertical" | null } | null = null;
+  let gesture: { id: number; x: number; y: number; started: number; reading: boolean; cardId: string; axis: "horizontal" | "vertical" | null } | null = null;
+  let springFrame = 0;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const [reduced, setReduced] = createSignal(motion.matches);
-  const readingTarget = (target: EventTarget | null) => target instanceof Element && target.closest(".card-reading,a,button,input,textarea,select,summary,[role=button],[contenteditable]:not([contenteditable=false])");
+  const interactiveTarget = (target: EventTarget | null) => target instanceof Element && target.closest("a,button,input,textarea,select,summary,[role=button],[contenteditable]:not([contenteditable=false])");
   function send(message: Record<string, unknown>) {
     frame?.contentWindow?.postMessage({ source: "fridgie-host", message }, location.origin);
   }
@@ -179,6 +180,7 @@ function App() {
   async function decide(action: "complete" | "later") {
     const card = top();
     if (!card || tearing() || editing()) return;
+    cancelGesture();
     const next = reviewStep(review(), action);
     try {
       if (action === "complete") {
@@ -197,40 +199,61 @@ function App() {
   }
   function pointerDown(event: PointerEvent) {
     if (event.isPrimary === false) { cancelGesture(); return; }
-    if (editing() || tearing() || gesture || event.button !== 0 || !top() || readingTarget(event.target) ||
-        !(event.target instanceof Element && event.target.closest(".card-head,.card-foot")) || !window.getSelection()?.isCollapsed) return;
-    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, cardId: top()!.id, axis: null };
+    const reading = event.target instanceof Element && Boolean(event.target.closest(".card-reading"));
+    if (editing() || tearing() || gesture || event.button !== 0 || !top() || interactiveTarget(event.target) ||
+        (reading && event.pointerType !== "touch" && event.pointerType !== "pen") || !window.getSelection()?.isCollapsed) return;
+    cancelGesture();
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, started: performance.now(), reading, cardId: top()!.id, axis: null };
     void captureCard();
   }
   function pointerMove(event: PointerEvent) {
     if (!gesture || event.pointerId !== gesture.id) return;
-    if (gesture.cardId !== top()?.id) { cancelGesture(); return; }
+    // A stationary hold belongs to native text selection, not a delayed swipe.
+    if (gesture.cardId !== top()?.id || (!window.getSelection()?.isCollapsed && gesture.axis !== "horizontal") ||
+        (gesture.reading && !gesture.axis && performance.now() - gesture.started > 350)) { cancelGesture(); return; }
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
     gesture.axis = gesturePhase(dx, dy, gesture.axis);
     if (gesture.axis !== "horizontal") return;
-    cardElement?.setPointerCapture(event.pointerId);
+    if (!cardElement?.hasPointerCapture(event.pointerId)) cardElement?.setPointerCapture(event.pointerId);
     event.preventDefault();
     setDragX(dx);
     send({ type: "review_peel", id: gesture.cardId, progress: reduced() ? 0 : Math.min(1, Math.max(0, dx) / 160) });
   }
   function cancelGesture() {
-    const id = gesture?.cardId, pointerId = gesture?.id;
+    const id = gesture?.cardId ?? (springFrame ? top()?.id : undefined), pointerId = gesture?.id;
+    cancelAnimationFrame(springFrame);
+    springFrame = 0;
     if (gesture?.axis) ignoreClickUntil = performance.now() + 400;
     gesture = null;
     if (pointerId !== undefined && cardElement?.hasPointerCapture(pointerId)) cardElement.releasePointerCapture(pointerId);
     setDragX(0);
     if (id) send({ type: "review_peel", id, progress: 0 });
   }
+  function springBack(from: number, cardId: string) {
+    if (reduced() || !from) return;
+    const start = performance.now();
+    const tick = (now: number) => {
+      if (cardId !== top()?.id) { cancelGesture(); return; }
+      const remaining = Math.max(0, 1 - (now - start) / 180);
+      const dx = from * remaining ** 3;
+      setDragX(dx);
+      send({ type: "review_peel", id: cardId, progress: Math.max(0, dx) / 160 });
+      springFrame = remaining ? requestAnimationFrame(tick) : 0;
+    };
+    setDragX(from);
+    springFrame = requestAnimationFrame(tick);
+  }
   function pointerUp(event: PointerEvent) {
     if (!gesture || gesture.id !== event.pointerId) return;
     const dx = event.clientX - gesture.x;
     const horizontal = gesture.axis === "horizontal";
     const sameCard = gesture.cardId === top()?.id;
+    const from = dragX(), cardId = gesture.cardId;
     cancelGesture();
     if (horizontal && sameCard && Math.abs(dx) >= 96) {
       ignoreClickUntil = performance.now() + 400;
       void decide(dx > 0 ? "complete" : "later");
-    }
+    } else if (horizontal && sameCard) springBack(from, cardId);
   }
   function openEditor(card: Card | null, position?: { x: number; y: number }) {
     cancelGesture();
@@ -276,6 +299,14 @@ function App() {
     const resize = () => { cancelGesture(); setMobile(media.matches); setTimeout(syncBoard, 0); };
     const motionChange = () => { setReduced(motion.matches); cancelGesture(); };
     const extraPointer = (event: PointerEvent) => { if (gesture && event.pointerId !== gesture.id) cancelGesture(); };
+    const selectionChange = () => {
+      if (!gesture || window.getSelection()?.isCollapsed) return;
+      // A confirmed horizontal drag owns the input, including queued pen selection.
+      if (gesture.axis === "horizontal") window.getSelection()?.removeAllRanges();
+      else cancelGesture();
+    };
+    // Pen compatibility mouse events can start selection after pointer intent locks.
+    const selectionStart = (event: Event) => { if (gesture?.axis === "horizontal") event.preventDefault(); };
     const localChange = () => { void readLocal().then((state) => { setLocal(state); setHydrated(true); }).catch(() => setError("Could not read saved cards on this device. Retry sync before making changes.")); };
     const connectionChange = () => { setNetwork(connection); if (connection === "online") setLoadedRemote(true); };
     const message = (event: MessageEvent) => {
@@ -336,6 +367,8 @@ function App() {
     media.addEventListener("change", resize);
     motion.addEventListener("change", motionChange);
     window.addEventListener("pointerdown", extraPointer, true);
+    document.addEventListener("selectionchange", selectionChange);
+    document.addEventListener("selectstart", selectionStart);
     window.addEventListener("blur", cancelGesture);
     window.addEventListener("resize", resize);
     window.addEventListener("message", message);
@@ -353,6 +386,9 @@ function App() {
       media.removeEventListener("change", resize);
       motion.removeEventListener("change", motionChange);
       window.removeEventListener("pointerdown", extraPointer, true);
+      document.removeEventListener("selectionchange", selectionChange);
+      document.removeEventListener("selectstart", selectionStart);
+      cancelGesture();
       window.removeEventListener("blur", cancelGesture);
       window.removeEventListener("resize", resize);
       window.removeEventListener("message", message);
@@ -409,19 +445,24 @@ function App() {
               <div class="review-card paper" data-color={card().color}
                 ref={(el) => { cardElement = el; }}
                 style={{ opacity: !reduced() && (dragX() > 0 || tearing()) ? "0" : "1" }}
-                onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}
-                onClick={(event) => { if (!readingTarget(event.target) && (event.target as HTMLElement).closest(".card-head,.card-foot") && window.getSelection()?.isCollapsed && performance.now() > ignoreClickUntil && !tearing()) openEditor(card()); }}>
+                onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelGesture}
+                onLostPointerCapture={(event) => { if (gesture?.id === event.pointerId && event.target === cardElement) cancelGesture(); }}
+                onClick={(event) => { if (!interactiveTarget(event.target) && (event.target as HTMLElement).closest(".card-head,.card-foot") && window.getSelection()?.isCollapsed && performance.now() > ignoreClickUntil && !tearing()) openEditor(card()); }}>
                 <div class="card-head"><span>{card().kind === "note" ? "NOTE" : "TO DO"} / {card().projects[0] || "HOUSEHOLD"}</span><span>{card().short_id}</span></div>
                 <div class="card-reading"><h1>{card().title}</h1><div class="markdown" innerHTML={safeMarkdown(card().body_md)} /></div>
                 <div class="card-foot"><span>{card().priority ? `PRIORITY ${card().priority}` : "ONE THING AT A TIME"}</span><span>{card().contexts.map((c) => `@${c}`).join(" ")}</span></div>
               </div>
             </div>
+            <Show when={dragX() !== 0 && !tearing()}><div class="swipe-feedback" aria-hidden="true">
+              <span>{dragX() > 0 ? "Complete" : "Next card"} · {Math.abs(dragX()) >= 96 ? "Release" : "Keep swiping"}</span>
+              <progress max="96" value={Math.min(96, Math.abs(dragX()))} />
+            </div></Show>
           </div>}
         </Show>
         </Show>
         <Show when={top()}><div class="review-actions"><button onClick={() => void decide("later")} aria-label="Later in this pass">← Later</button>
           <button onClick={() => top() && openEditor(top()!)}>Edit</button><button class="primary" onClick={() => void decide("complete")}>Done →</button></div>
-          <p class="gesture-hint">Swipe the top or bottom edge: right to finish, left for later.</p></Show>
+          <p class="gesture-hint">Swipe the card: right to complete, left for next. Scroll to read.</p></Show>
       </main>
     </Show>
     <div class="utility-dock">

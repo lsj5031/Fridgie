@@ -81,14 +81,21 @@ Desktop keeps the actual Board WebGL2 free board: drag the middle to place a
 card, pull an edge inward to complete, release early to cancel. Only the final
 position is stored. Open Cards & keyboard actions for buttons and explicit Tidy.
 
-Phone width opens a readable paper stack. Swipe the top or bottom card chrome,
-not the reading area. Right completes with the original curl shader and the
-actual readable card texture. Left defers to the end once; a second
+Phone width opens a readable paper stack. Swipe horizontally from the card body,
+including its title or prose, with touch or pen. Right completes with the original
+curl shader and the actual readable card texture. Left defers to the end once; a second
 left leaves that card in the pass remainder. No due date or desktop coordinate
 changes. The pass ends instead of cycling indefinitely. Tap the card chrome or
 Edit to open the Solid editor. Reading remains selectable, vertically scrollable
-and pinch-zoomable. Horizontal chrome input locks after 10px and requires 96px to
-commit on release. Cancellation, a second pointer or resize restores the card.
+and pinch-zoomable. Links and interactive controls keep their native actions.
+Mouse body drags select text; mouse swipes remain available on the card chrome.
+Horizontal intent locks after 10px and requires 96px to commit on release.
+Direction labels and a progress bar show Complete or Next card while dragging.
+Releasing early springs back; vertical intent scrolls instead. Cancellation,
+capture loss, a second pointer, blur or resize restores the card without writing.
+A stationary body hold of more than 350ms yields to text selection. Native
+long-press selection handles and diagonal gesture feel still need physical phone
+checks; a quick horizontal drag intentionally swipes rather than selecting.
 Last-action Undo stays available for the current page session, including at pass
 end. Undo Later only restores the local queue. After reload, use Done/Reopen or
 Trash/Restore. A newer card revision is never overwritten by Undo.
@@ -144,12 +151,18 @@ npm run test:tls-qr
 npm run test:origins
 npm run test:cli
 npm run test:views
+npm run test:mobile
+npm run test:swipe-body
+npm run test:ux
+node scripts/verify-review-undo.mjs
 ```
 
 All test databases are freshly generated under ignored `.fixtures/` or the
 runtime fixture's ignored `.runs/`. No real user database is accessed. Browser
 checks use the installed Mac Chrome with fresh profiles and genuine rendering,
 but **synthetic** mouse/pointer/keyboard input, not native iOS/Android touch.
+The body-swipe suite uses trusted CDP emulated touch, including measured vertical
+scrolling and two-finger browser pinch zoom. This is not a physical phone pass.
 Tests write structured receipts/screenshots in `docs/artifacts/`; execution
 output belongs in `~/code/fridgie-runner/logs/`.
 The recovery suite uses actual elapsed 1/2/4/8/16-second timers, plus an 18-second

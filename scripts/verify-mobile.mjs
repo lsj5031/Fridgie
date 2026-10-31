@@ -38,7 +38,7 @@ async function startDrag(page, dx, dy = 0, selector = ".review-card .card-head")
   await page.mouse.move(x + dx, y + dy, { steps: 12 });
 }
 async function unchanged(page, before) {
-  await page.waitForTimeout(100);
+  await page.waitForFunction(() => document.querySelector(".review-surface")?.dataset.phase === "rest");
   assert.deepEqual(await board(), before);
   assert.equal(await page.getByRole("dialog").count(), 0);
   assert.equal(await page.locator(".review-surface").getAttribute("data-phase"), "rest");
@@ -57,7 +57,7 @@ try {
   const original = await board();
   const { context, page } = await device();
   await page.locator(".review-card").waitFor();
-  // Reading owns its native interactions, never the paper recognizer.
+  // Precise mouse reading stays native; trusted touch body swipes have their own suite.
   await page.locator(".card-reading a").click();
   assert.equal(await page.evaluate(() => location.hash), "#reading-link");
   await page.locator(".card-reading a").focus(); await page.keyboard.press("Enter");
@@ -77,7 +77,7 @@ try {
   await wait(() => page.locator(".card-reading").evaluate((el) => el.scrollTop > 0));
   await unchanged(page, original);
   await shot(page, "01-native-reading-selection");
-  pass("Mouse selection, horizontal reading drag, link click/Enter and native wheel reading never edit or mutate");
+  pass("Precise mouse selection/body drag, link click/Enter and native wheel reading never edit or mutate");
 
   for (const end of ["pointercancel", "lostcapture", "second-pointer", "blur"]) {
     await startDrag(page, 130);
