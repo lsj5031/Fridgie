@@ -24,23 +24,23 @@ async function navigate(page) {
   await page.goto(`${runtime.base}/#key=${runtime.key}`).catch(() => { throw new Error("Local fragment navigation failed"); });
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent?.includes("online"));
 }
-const shot = async (name, target = page) => { await target.screenshot({ path: path.join(evidence, `${name}.png`), fullPage: true }); };
+const shot = async (name, target = page, fullPage = true) => { await target.screenshot({ path: path.join(evidence, `${name}.png`), fullPage }); };
 async function title(expected, target = page) {
   await target.waitForFunction((expected) => document.querySelector(".review-card h1")?.textContent === expected, expected);
 }
 async function swipe(dx, mid, target = page) {
-  const box = await target.locator(".review-card").boundingBox();
-  const x = dx > 0 ? box.x + 40 : box.x + box.width - 40, y = box.y + box.height * .55;
+  const box = await target.locator(".review-card .card-head").boundingBox();
+  const x = dx > 0 ? box.x + 40 : box.x + box.width - 40, y = box.y + box.height / 2;
   await target.mouse.move(x, y); await target.mouse.down();
   if (mid === "tear-progress") {
     for (const distance of [25, 55, 90, 125]) {
       await target.mouse.move(x + distance, y + 2, { steps: 4 });
       await target.waitForTimeout(80);
-      await shot(`tear-progress-${distance}`, target);
+      await shot(`tear-progress-${distance}`, target, false);
     }
   }
   await target.mouse.move(x + dx, y + 2, { steps: 10 });
-  if (mid) { await target.waitForTimeout(100); await shot(mid, target); }
+  if (mid) { await target.waitForTimeout(100); await shot(mid, target, false); }
   await target.mouse.up();
 }
 try {
@@ -60,7 +60,7 @@ try {
   await shot("mobile-rest");
   pass("Rendered Solid 2 phone stack; fragment cleared; cookie inaccessible to JS; real WebGL iframe initialized");
   const before = await board();
-  await page.locator(".review-card h1").click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("dialog", { name: "Edit card" }).waitFor();
   assert.match(await page.locator("textarea[name=body]").inputValue(), /Oat milk/);
   await shot("mobile-editor");
@@ -73,8 +73,9 @@ try {
   await shot("snap-back");
   pass("Subthreshold right swipe snaps back without completion");
   const box = await page.locator(".review-card").boundingBox();
-  await page.mouse.move(box.x + 40, box.y + 120); await page.mouse.down();
-  await page.mouse.move(box.x + 110, box.y + 120, { steps: 8 });
+  const handle = await page.locator(".review-card .card-head").boundingBox();
+  await page.mouse.move(handle.x + 40, handle.y + handle.height / 2); await page.mouse.down();
+  await page.mouse.move(handle.x + 110, handle.y + handle.height / 2, { steps: 8 });
   await page.locator(".review-card").dispatchEvent("pointercancel", { pointerId: 1 });
   await page.mouse.up();
   assert.equal((await board())[0].status, "open");
@@ -129,7 +130,7 @@ try {
   await page.getByRole("button", { name: "Save card", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent.includes("saved locally"));
   await page.reload();
-  await page.getByRole("textbox", { name: "Search cards" }).fill("Offline browser card");
+  await page.getByRole("searchbox", { name: "Search cards" }).fill("Offline browser card");
   await title("Offline browser card");
   await shot("offline-reload-retention");
   await context.setOffline(false);
@@ -137,9 +138,9 @@ try {
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent.includes("online") && !document.querySelector(".connection")?.textContent.includes("saved locally"));
   assert.ok((await board()).some((card) => card.title === "Offline browser card" && card.body_md === "Survives an offline reload."));
   pass("IndexedDB durable outbox and real offline shell survive offline save/reload; reconnect drains once");
-  await page.getByRole("textbox", { name: "Search cards" }).fill("Get groceries");
+  await page.getByRole("searchbox", { name: "Search cards" }).fill("Get groceries");
   await title("Get groceries");
-  await page.locator(".review-card").click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   const current = (await board()).find((card) => card.id === "fixture-01");
   await send("edit", current.id, current.rev, { title: "Get groceries +home", body_md: "Remote body wins this revision." });
   await page.locator("textarea[name=body]").fill("My body is not silently lost.");
@@ -163,7 +164,7 @@ try {
   const x = canvasBox.x + card2.pos_x + 120, y = canvasBox.y + card2.pos_y + 120;
   await dp.mouse.move(x, y); await dp.mouse.down(); await dp.mouse.move(x + 80, y + 60, { steps: 12 });
   assert.equal((await board()).find((card) => card.id === card2.id).pos_x, card2.pos_x);
-  await shot("desktop-drag-held", dp);
+  await shot("desktop-drag-held", dp, false);
   await dp.mouse.up();
   await dp.waitForFunction(async ({ id, x }) => (await (await fetch("/api/board")).json()).items.find((card) => card.id === id).pos_x === x, { id: card2.id, x: card2.pos_x + 80 });
   await shot("desktop-final-position", dp);
@@ -177,7 +178,7 @@ try {
   await dp.mouse.move(canvasBox.x + moved.pos_x + 2, canvasBox.y + moved.pos_y + 120); await dp.mouse.down();
   for (const distance of [60, 140, 260, 410]) {
     await dp.mouse.move(canvasBox.x + moved.pos_x + 2 + distance, canvasBox.y + moved.pos_y + 120, { steps: 5 });
-    if (distance === 140) await shot("desktop-tear-progress", dp);
+    if (distance === 140) await shot("desktop-tear-progress", dp, false);
   }
   assert.equal((await board()).find((card) => card.id === card2.id).status, "open");
   await dp.mouse.up();

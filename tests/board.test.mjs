@@ -314,6 +314,33 @@ test("failed capture safely declines the gesture", () => {
   assert.equal(h.completions(), 0);
 });
 
+test("a second touch cancels the owning canvas gesture before pinch without writes", () => {
+  for (const edge of [false, true]) {
+    const h = harness();
+    h.send("pointerdown", edge ? 238 : 120, 120);
+    h.send("pointermove", edge ? -190 : 160, 140);
+    h.handlers.get("pointerdown")({ ...h.point(120,120),pointerId:2,isPrimary:false,pointerType:"touch",button:0 });
+    assert.equal(h.board.drag,null);
+    h.send("pointerup", -190,120);
+    assert.equal(h.messages.length,0);
+    assert.equal(h.completions(),0);
+    assert.equal(h.note.x,36);
+    assert.equal(h.note.y,36);
+    assert.equal(h.note.peelTarget,0);
+  }
+});
+
+test("canvas hover follows each event's pointer type on hybrid input", () => {
+  const h = harness();
+  h.handlers.get("pointermove")({ ...h.point(238,120),pointerType:"mouse" });
+  assert.equal(h.board.hoverId,"test");
+  h.handlers.get("pointermove")({ ...h.point(238,120),pointerType:"touch" });
+  assert.equal(h.board.hoverId,null);
+  h.handlers.get("pointermove")({ ...h.point(238,120),pointerType:"mouse" });
+  assert.equal(h.board.hoverId,"test");
+  assert.equal(h.messages.length,0);
+});
+
 test("authoritative removal cancels held moves and peels without orphan messages", () => {
   for (const [start, end] of [[[120, 120], [150, 150]], [[238, 120], [-190, 120]]]) {
     const h = harness();

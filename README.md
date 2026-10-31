@@ -81,29 +81,34 @@ Desktop keeps the actual Board WebGL2 free board: drag the middle to place a
 card, pull an edge inward to complete, release early to cancel. Only the final
 position is stored. Open Cards & keyboard actions for buttons and explicit Tidy.
 
-Phone width opens a readable paper stack. Right completes with the original curl
-shader and the actual readable card texture. Left defers to the end once; a second
+Phone width opens a readable paper stack. Swipe the top or bottom card chrome,
+not the reading area. Right completes with the original curl shader and the
+actual readable card texture. Left defers to the end once; a second
 left leaves that card in the pass remainder. No due date or desktop coordinate
-changes. The pass ends instead of cycling indefinitely. Tap or Edit opens the
-Solid editor. Vertical reading scrolls; horizontal input locks after 10px and
-requires 96px to commit. Pointer cancellation restores the card. The toast Undo
-lasts 8s; separate last-completion and last-deletion undo controls remain in
-Cards & keyboard actions for the current page session.
+changes. The pass ends instead of cycling indefinitely. Tap the card chrome or
+Edit to open the Solid editor. Reading remains selectable, vertically scrollable
+and pinch-zoomable. Horizontal chrome input locks after 10px and requires 96px to
+commit on release. Cancellation, a second pointer or resize restores the card.
+Last-action Undo stays available for the current page session, including at pass
+end. Undo Later only restores the local queue. After reload, use Done/Reopen or
+Trash/Restore. A newer card revision is never overwritten by Undo.
 Arrow keys and buttons work without swiping; reduced motion skips animated curls.
 
 Title syntax: `(A)`–`(Z)`, `+project`, `@context`, `key:value`. Stored metadata is
 retained when a shortcut is omitted. Markdown preview is sanitized. Done, Archive
 and Trash are distinct; Trash recovery is explicit. Changes autosave after 380ms.
 Close/Escape and editor keyboard navigation first flush the latest owner-bound
-draft to the durable local outbox. Invalid titles veto close and remain
-recoverable after reload. “Saved locally” is not a server acknowledgement.
+draft to the durable local outbox. Invalid titles offer Keep draft & leave,
+copy or deliberate discard; retained drafts remain recoverable after reload.
+“Saved locally” is not a server acknowledgement.
 Unsent edits and rejected revisions remain available as drafts.
 
 Cmd/Ctrl-K opens global search across Pending, Done and Archive, including
 `#short_id`, `+project` and `@context`. Cmd/Ctrl-N creates; Enter completes or
 reopens; Backspace trashes; Shift-P previews; 1 returns to the board; 2 edits;
-Shift-F focuses filters; Alt-arrows/HJKL pan; +/- zoom; 0 resets; Shift-0 centers;
-R retries sync. These modifiers are shown in Cards & keyboard actions.
+Shift-F focuses filters; Alt-arrows/HJKL pan; Alt +/- zooms the board; Alt-0 resets;
+Shift-0 centers; R retries sync. These modifiers are shown in Cards & keyboard
+actions. Standard Cmd/Ctrl +/-/0 and trackpad pinch remain browser content zoom.
 Cmd/Ctrl-Q remains the browser/OS command. Plain Tab traverses web controls.
 Filter, selected card, preview and panel disclosure preferences persist on this
 browser/origin, separately from card data. Camera persistence remains local.

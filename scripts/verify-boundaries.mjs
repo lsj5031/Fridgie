@@ -49,9 +49,9 @@ try {
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent.includes("online"));
   await page.waitForFunction(() => document.querySelector(".review-card")?.dataset.textureReady === "boundary-one");
   await context.setOffline(true);
-  const box = await page.locator(".review-card").boundingBox();
-  await page.mouse.move(box.x + 30, box.y + 120); await page.mouse.down();
-  await page.mouse.move(box.x + 160, box.y + 120, { steps: 12 }); await page.mouse.up();
+  const box = await page.locator(".review-card .card-head").boundingBox();
+  await page.mouse.move(box.x + 30, box.y + box.height / 2); await page.mouse.down();
+  await page.mouse.move(box.x + 160, box.y + box.height / 2, { steps: 12 }); await page.mouse.up();
   await page.getByText("No pending cards.", { exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent.includes("1 saved locally"));
   await page.reload();

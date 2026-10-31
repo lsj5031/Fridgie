@@ -54,8 +54,8 @@ const row = (page, title) => page.locator(".index-row").filter({ has: page.getBy
 const undo = (page) => page.getByRole("button", { name: "Undo", exact: true });
 const status = async (id, value) => wait(async () => (await board()).find((card) => card.id === id)?.status === value);
 async function swipe(page, dx) {
-  const box = await page.locator(".review-card").boundingBox();
-  const x = dx > 0 ? box.x + 35 : box.x + box.width - 35, y = box.y + box.height * .55;
+  const box = await page.locator(".review-card .card-head").boundingBox();
+  const x = dx > 0 ? box.x + 35 : box.x + box.width - 35, y = box.y + box.height / 2;
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + 2, { steps: 12 }); await page.mouse.up();
 }
 let release, terminalResult;
@@ -119,7 +119,7 @@ try {
   await page.locator(".review-card").waitFor();
   await pass("Later feedback and Undo Later work at pass end; finite pass remains server-write-free with exact metadata and coordinates");
 
-  await page.getByRole("textbox", { name: "Search cards" }).fill("no-such-synthetic-task");
+  await page.getByRole("searchbox", { name: "Search cards" }).fill("no-such-synthetic-task");
   await page.getByRole("heading", { name: "No matching cards.", exact: true }).waitFor();
   await shot(page, "06-no-search-matches");
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
@@ -261,11 +261,11 @@ try {
   assert.equal(await page.locator(".board-content").evaluate((el) => el.inert), true);
   await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(await opener.evaluate((el) => el === document.activeElement), true);
-  await page.getByRole("textbox", { name: "Search cards" }).fill("Modal link test");
+  await page.getByRole("searchbox", { name: "Search cards" }).fill("Modal link test");
   await page.locator(".review-card .markdown a").click();
   assert.equal(await page.getByRole("dialog").count(), 0);
   assert.equal(await page.evaluate(() => location.hash), "#synthetic-link");
-  await page.getByRole("textbox", { name: "Search cards" }).fill("");
+  await page.getByRole("searchbox", { name: "Search cards" }).fill("");
   await page.getByRole("button", { name: "Find any card", exact: true }).click();
   await page.waitForFunction(() => document.activeElement === document.querySelector("[name=palette]"));
   await page.keyboard.press("Escape");
@@ -287,11 +287,11 @@ try {
   await dp.locator("iframe[title='Free paper board']").focus();
   await dp.keyboard.press("Control+z"); await status("ux-1", "open");
   await row(dp, titleA).getByRole("button", { name: "Done", exact: true }).click(); await status("ux-1", "done");
-  await dp.getByRole("textbox", { name: "Search cards" }).focus();
+  await dp.getByRole("searchbox", { name: "Search cards" }).focus();
   await dp.keyboard.type("native search typing");
   await dp.keyboard.press("Meta+z");
   assert.equal((await board()).find((c) => c.id === "ux-1").status, "done");
-  await dp.getByRole("textbox", { name: "Search cards" }).fill("");
+  await dp.getByRole("searchbox", { name: "Search cards" }).fill("");
   // A newer server edit invalidates a session Undo before inverse enqueue.
   await send("edit", "ux-1", { title: titleA, body_md: "A newer edit after completion." });
   await wait(async () => (await local(dp)).snapshot.items.find((c) => c.id === "ux-1").body_md === "A newer edit after completion.");

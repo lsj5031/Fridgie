@@ -1,8 +1,10 @@
-// Fridgie adapter for the unmodified Board rendering/interaction surface.
+// Fridgie adapter for the original Board rendering/interaction surface.
 "use strict";
 window.addEventListener("keydown", (event) => {
   if (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable]:not([contenteditable=false])")) return;
   if (event.isComposing) return;
+  // Browser content zoom is not the board camera.
+  if (!event.altKey && (["=", "+", "-"].includes(event.key) || event.key === "0" && !event.shiftKey)) return;
   if (((event.metaKey || event.ctrlKey) && ["k", "n", "p", "f", "r", "h", "j", "l", "1", "2", "0", ")", "=", "+", "-", "enter", "backspace", "z", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(event.key.toLowerCase())) || ["n", "ArrowUp", "ArrowDown", "Enter"].includes(event.key)) {
     event.preventDefault();
     window.BoardHost.receive(JSON.stringify({

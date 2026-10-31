@@ -36,7 +36,7 @@ export function Sharing(props: { onClose: () => void; login: (key: string) => Pr
       onKeyDown={(event) => { if (!event.isComposing && event.key === "Escape") { event.preventDefault(); close(); } }}>
       <div class="card-head"><span>KEY HOLDERS CAN EDIT</span><button disabled={busy()} onClick={close} aria-label="Close sharing">×</button></div>
       <h2>Leave the key with someone.</h2><p>Anyone with this key can edit the board. The QR code keeps it out of the query string.</p>
-      <label>Board key<input ref={(el) => { input = el; }} type="password" disabled={busy()} value={key()} autocomplete="off" onInput={(event) => { setError(""); setKey(event.currentTarget.value); }} /></label>
+      <label>Board key<input ref={(el) => { input = el; }} type="password" disabled={busy()} value={key()} autocomplete="off" autocapitalize="none" autocorrect="off" enterkeyhint="done" onInput={(event) => { setError(""); setKey(event.currentTarget.value); }} /></label>
       <Show when={qr()}><img class="qr" src={qr()} alt="Board access QR code" /></Show>
       <Show when={error()}><p role="alert">{error()}</p></Show>
       <Show when={busy()}><p role="status">Changing the key… Keep this window open.</p></Show>

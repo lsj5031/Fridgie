@@ -89,9 +89,9 @@ try {
   const beforeCamera = await camera();
   await page.keyboard.press("Meta+Alt+ArrowRight");
   await waitFor(async () => (await camera()).pan.x === beforeCamera.pan.x + 96);
-  await page.keyboard.press("Meta+=");
+  await page.keyboard.press("Meta+Alt+=");
   await waitFor(async () => (await camera()).zoom > beforeCamera.zoom);
-  await page.keyboard.press("Meta+0");
+  await page.keyboard.press("Meta+Alt+0");
   await waitFor(async () => (await camera()).zoom === 1);
   await page.keyboard.press("Meta+Shift+f");
   await page.waitForFunction(() => document.activeElement === document.querySelector("nav button"));

@@ -96,7 +96,9 @@ function App() {
   let ignoreClickUntil = 0;
   let captureVersion = 0;
   let gesture: { id: number; x: number; y: number; cardId: string; axis: "horizontal" | "vertical" | null } | null = null;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const [reduced, setReduced] = createSignal(motion.matches);
+  const readingTarget = (target: EventTarget | null) => target instanceof Element && target.closest(".card-reading,a,button,input,textarea,select,summary,[role=button],[contenteditable]:not([contenteditable=false])");
   function send(message: Record<string, unknown>) {
     frame?.contentWindow?.postMessage({ source: "fridgie-host", message }, location.origin);
   }
@@ -181,8 +183,8 @@ function App() {
     try {
       if (action === "complete") {
         setTearing(true);
-        send({ type: "review_peel", id: card.id, progress: 1 });
-        await new Promise((resolve) => setTimeout(resolve, reduced ? 0 : 260));
+        send({ type: "review_peel", id: card.id, progress: reduced() ? 0 : 1 });
+        await new Promise((resolve) => setTimeout(resolve, reduced() ? 0 : 260));
         await status(card, "done");
       } else {
         setUndo({ kind: "later", review: review(), label: "Later" });
@@ -194,7 +196,9 @@ function App() {
     finally { setDragX(0); setTearing(false); send({ type: "review_peel", id: card.id, progress: 0 }); }
   }
   function pointerDown(event: PointerEvent) {
-    if (editing() || tearing() || gesture || event.button !== 0 || event.isPrimary === false || !top()) return;
+    if (event.isPrimary === false) { cancelGesture(); return; }
+    if (editing() || tearing() || gesture || event.button !== 0 || !top() || readingTarget(event.target) ||
+        !(event.target instanceof Element && event.target.closest(".card-head,.card-foot")) || !window.getSelection()?.isCollapsed) return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, cardId: top()!.id, axis: null };
     void captureCard();
   }
@@ -207,12 +211,13 @@ function App() {
     cardElement?.setPointerCapture(event.pointerId);
     event.preventDefault();
     setDragX(dx);
-    send({ type: "review_peel", id: gesture.cardId, progress: reduced ? 0 : Math.min(1, Math.max(0, dx) / 160) });
+    send({ type: "review_peel", id: gesture.cardId, progress: reduced() ? 0 : Math.min(1, Math.max(0, dx) / 160) });
   }
   function cancelGesture() {
-    const id = gesture?.cardId;
+    const id = gesture?.cardId, pointerId = gesture?.id;
     if (gesture?.axis) ignoreClickUntil = performance.now() + 400;
     gesture = null;
+    if (pointerId !== undefined && cardElement?.hasPointerCapture(pointerId)) cardElement.releasePointerCapture(pointerId);
     setDragX(0);
     if (id) send({ type: "review_peel", id, progress: 0 });
   }
@@ -268,7 +273,9 @@ function App() {
   }
   onSettled(() => {
     const media = matchMedia("(max-width: 700px)");
-    const resize = () => { setMobile(media.matches); setTimeout(syncBoard, 0); };
+    const resize = () => { cancelGesture(); setMobile(media.matches); setTimeout(syncBoard, 0); };
+    const motionChange = () => { setReduced(motion.matches); cancelGesture(); };
+    const extraPointer = (event: PointerEvent) => { if (gesture && event.pointerId !== gesture.id) cancelGesture(); };
     const localChange = () => { void readLocal().then((state) => { setLocal(state); setHydrated(true); }).catch(() => setError("Could not read saved cards on this device. Retry sync before making changes.")); };
     const connectionChange = () => { setNetwork(connection); if (connection === "online") setLoadedRemote(true); };
     const message = (event: MessageEvent) => {
@@ -310,6 +317,7 @@ function App() {
       const intent = keyboardAction(event);
       if (intent) { event.preventDefault(); void action(intent).catch((error) => setError(String(error))); return; }
       if (textFocus) return;
+      if (event.target instanceof Element && event.target.closest("a,button,summary,[role=button]")) return;
       if (event.key.toLowerCase() === "n") { event.preventDefault(); openEditor(null); }
       if (!isReview() && ["ArrowDown", "ArrowUp"].includes(event.key) && filtered().length) {
         event.preventDefault();
@@ -326,6 +334,9 @@ function App() {
       if (isReview() && event.key === "Enter" && top()) openEditor(top()!);
     };
     media.addEventListener("change", resize);
+    motion.addEventListener("change", motionChange);
+    window.addEventListener("pointerdown", extraPointer, true);
+    window.addEventListener("blur", cancelGesture);
     window.addEventListener("resize", resize);
     window.addEventListener("message", message);
     window.addEventListener("keydown", keyboard);
@@ -340,6 +351,9 @@ function App() {
     if ("serviceWorker" in navigator && import.meta.env.PROD) void navigator.serviceWorker.register("/sw.js").catch(() => setError("Offline shell unavailable; saved cards remain in this browser."));
     return () => {
       media.removeEventListener("change", resize);
+      motion.removeEventListener("change", motionChange);
+      window.removeEventListener("pointerdown", extraPointer, true);
+      window.removeEventListener("blur", cancelGesture);
       window.removeEventListener("resize", resize);
       window.removeEventListener("message", message);
       window.removeEventListener("keydown", keyboard);
@@ -360,7 +374,7 @@ function App() {
         <option value="" selected={!filter().startsWith("project:") && !filter().startsWith("context:")}>Projects / contexts</option><For each={tagFilters()}>{([tag, count]) => <option value={tag} selected={filter() === tag}>{tag.startsWith("project:") ? "+" + tag.slice(8) : "@" + tag.slice(8)} ({count})</option>}</For>
       </select>
       </details>
-      <input name="search" aria-label="Search cards" placeholder="Filter this view" value={query()} onInput={(event) => setQuery(event.currentTarget.value)} />
+      <input type="search" enterkeyhint="search" name="search" aria-label="Search cards" placeholder="Filter this view" value={query()} onInput={(event) => setQuery(event.currentTarget.value)} />
       <button class="find-any" onClick={() => showPalette(true)}>Find any card</button>
     </nav>
     <Show when={feedback()}><div class="undo" role="status"><span>{feedback()}</span>
@@ -369,7 +383,7 @@ function App() {
     <Show when={error()}><div role="alert" class="banner">{error()} <button onClick={() => setError("")}>Dismiss</button></div></Show>
     <Show when={network() === "locked"}><section class="unlock paper">
       <form onSubmit={(event) => { event.preventDefault(); void login(key()).catch((error) => setError(String(error))); }}>
-        <label>Board key<input aria-label="Board key" type="password" value={key()} onInput={(event) => setKey(event.currentTarget.value)} autocomplete="off" /></label>
+        <label>Board key<input aria-label="Board key" type="password" value={key()} onInput={(event) => setKey(event.currentTarget.value)} autocomplete="off" autocapitalize="none" autocorrect="off" enterkeyhint="done" /></label>
         <button class="primary">Unlock board</button>
       </form><p class="hint">Saved local cards and unsent changes stay on this device.</p>
     </section></Show>
@@ -390,13 +404,13 @@ function App() {
             <Show when={pending().length > 2}><div class="stack-edge edge-two" /></Show>
             <Show when={pending().length > 1}><div class="stack-edge edge-one" /></Show>
             <div class="review-surface" data-phase={tearing() ? "complete" : dragX() > 0 ? "tear" : dragX() < 0 ? "later" : "rest"}
-              style={{ transform: dragX() < 0 ? `translateX(${dragX()}px) rotate(${dragX() / 40}deg)` : "none" }}>
+              style={{ transform: dragX() < 0 && !reduced() ? `translateX(${dragX()}px) rotate(${dragX() / 40}deg)` : "none" }}>
               <iframe class="tear-renderer" title="Paper tear animation" tabindex="-1" aria-hidden="true" src="/board-board.html?review" ref={(el) => { frame = el; }} onLoad={syncBoard} />
               <div class="review-card paper" data-color={card().color}
                 ref={(el) => { cardElement = el; }}
-                style={{ opacity: (dragX() > 0 && !reduced) || tearing() ? "0" : "1" }}
+                style={{ opacity: !reduced() && (dragX() > 0 || tearing()) ? "0" : "1" }}
                 onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}
-                onClick={(event) => { if (!(event.target as HTMLElement).closest("a") && performance.now() > ignoreClickUntil && !tearing()) openEditor(card()); }}>
+                onClick={(event) => { if (!readingTarget(event.target) && (event.target as HTMLElement).closest(".card-head,.card-foot") && window.getSelection()?.isCollapsed && performance.now() > ignoreClickUntil && !tearing()) openEditor(card()); }}>
                 <div class="card-head"><span>{card().kind === "note" ? "NOTE" : "TO DO"} / {card().projects[0] || "HOUSEHOLD"}</span><span>{card().short_id}</span></div>
                 <div class="card-reading"><h1>{card().title}</h1><div class="markdown" innerHTML={safeMarkdown(card().body_md)} /></div>
                 <div class="card-foot"><span>{card().priority ? `PRIORITY ${card().priority}` : "ONE THING AT A TIME"}</span><span>{card().contexts.map((c) => `@${c}`).join(" ")}</span></div>
@@ -407,7 +421,7 @@ function App() {
         </Show>
         <Show when={top()}><div class="review-actions"><button onClick={() => void decide("later")} aria-label="Later in this pass">← Later</button>
           <button onClick={() => top() && openEditor(top()!)}>Edit</button><button class="primary" onClick={() => void decide("complete")}>Done →</button></div>
-          <p class="gesture-hint">Swipe right to tear off. Left to leave for later.</p></Show>
+          <p class="gesture-hint">Swipe the top or bottom edge: right to finish, left for later.</p></Show>
       </main>
     </Show>
     <div class="utility-dock">
@@ -416,7 +430,7 @@ function App() {
         <details class="shortcuts"><summary>Keyboard & paper controls</summary><p>Drag a card to move it. Pull an edge inward to tear it off. Only Tidy board rearranges saved positions.</p>
           <p>Cmd/Ctrl-Z undoes the last board action, not text edits. Done / Reopen and Trash / Restore remain available after reload.</p>
           <p>Cmd/Ctrl: K find · N new · Enter complete/reopen · Backspace trash · Shift-P preview · 1 board · 2 editor · Shift-F filters · R sync.</p>
-          <p>Cmd/Ctrl + Alt: ↑↓ filters · ←→ or HJKL pan. Cmd/Ctrl +/- zoom · 0 reset · Shift-0 center. Arrows choose · Enter edits · Escape closes or offers to keep an unfinished draft.</p></details>
+          <p>Cmd/Ctrl + Alt: ↑↓ filters · ←→ or HJKL pan. Cmd/Ctrl + Alt: +/- board zoom · 0 reset. Shift-0 center. Browser zoom keeps its usual shortcuts. Arrows choose · Enter edits · Escape closes or offers to keep an unfinished draft.</p></details>
         <For each={filtered()}>{(card) =>
           <div class="index-row"><button onClick={() => openEditor(card)}>{card.title}</button>
             <Show when={!card.deleted_at} fallback={<><button onClick={() => void status(card, "restore").catch((error) => setError(String(error)))}>Restore</button>

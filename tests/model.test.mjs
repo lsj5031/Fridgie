@@ -141,8 +141,12 @@ test("palette accepts hash identity across statuses without changing card state"
 });
 test("native modifier keymap covers camera, destinations, editing and composition safety", () => {
   const key = (key, extra = {}) => keyboardAction({ key, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, isComposing: false, ...extra });
-  for (const [input, expected] of Object.entries({ k: "palette", n: "new", Enter: "complete", Backspace: "delete", "1": "board", "2": "editor", "=": "zoom-in", "+": "zoom-in", "-": "zoom-out", "0": "reset", ")": "centre", r: "refresh" })) assert.equal(key(input), expected);
-  for (const [input, expected] of Object.entries({ ArrowDown: "filter-next", ArrowUp: "filter-prev", ArrowLeft: "pan-left", ArrowRight: "pan-right", h: "pan-left", l: "pan-right", k: "pan-up", j: "pan-down" })) assert.equal(key(input, { altKey: true }), expected);
+  for (const [input, expected] of Object.entries({ k: "palette", n: "new", Enter: "complete", Backspace: "delete", "1": "board", "2": "editor", ")": "centre", r: "refresh" })) assert.equal(key(input), expected);
+  for (const [input, expected] of Object.entries({ ArrowDown: "filter-next", ArrowUp: "filter-prev", ArrowLeft: "pan-left", ArrowRight: "pan-right", h: "pan-left", l: "pan-right", k: "pan-up", j: "pan-down", "=": "zoom-in", "+": "zoom-in", "-": "zoom-out", "0": "reset" })) assert.equal(key(input, { altKey: true }), expected);
+  for (const input of ["=", "+", "-", "0"]) {
+    assert.equal(key(input), undefined); // Browser owns content zoom.
+    assert.equal(key(input, { ctrlKey: false, metaKey: true }), undefined);
+  }
   assert.equal(key("P", { shiftKey: true }), "preview");
   assert.equal(key("F", { shiftKey: true }), "filters");
   assert.equal(key("0", { shiftKey: true }), "centre");

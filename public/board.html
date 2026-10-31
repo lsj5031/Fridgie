@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+<meta name="color-scheme" content="light" />
 <title>Board Board</title>
 <style>
   /* BUNDLED_FONTS */
@@ -21,10 +22,9 @@
     font-family: "Alegreya Sans", "Avenir Next", sans-serif;
     color: var(--ink);
     -webkit-font-smoothing: antialiased;
-    user-select: none;
     cursor: default;
   }
-  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #stage { touch-action: pinch-zoom; position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   #hud, #hud-scale {
     position: fixed; z-index: 1; pointer-events: none;
     font-family: "DM Mono", ui-monospace, monospace; font-size: 9px;
@@ -32,7 +32,7 @@
   }
   #hud { left: 24px; top: 19px; }
   #hud b { color: var(--ink); font-weight: 500; }
-  #hud-scale { right: 22px; bottom: 16px; color: #8b877c; }
+  #hud-scale { right: 22px; bottom: 16px; }
   #empty {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
     z-index: 2;
@@ -72,10 +72,12 @@
   #empty button { padding: 7px 12px; border: 1px solid var(--ink);
     border-radius: 2px; background: transparent; color: var(--ink); cursor: pointer;
     font: 13px "Alegreya Sans", "Avenir Next", sans-serif; }
-  #empty button:hover { background: var(--acid); }
+  @media (hover: hover) and (pointer: fine) {
+    #empty button:hover { background: var(--acid); }
+    #empty button.primary:hover { background: #1c35ad; border-color: #1c35ad; }
+  }
   #empty button:active { background: #c6de3d; }
   #empty button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-  #empty button.primary:hover { background: #1c35ad; border-color: #1c35ad; }
   #empty button.primary:active { background: #142b93; border-color: #142b93; }
   #empty button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
   #fallback {
@@ -87,6 +89,9 @@
     padding: 10px 14px; border: 1px solid var(--blue); background: var(--sheet);
     font-size: 14px; pointer-events: none;
   }
+  html { color-scheme: light; -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; }
+  #empty button { min-width: 44px; min-height: 44px; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
@@ -547,9 +552,13 @@ const board = {
   dirty: true,
 };
 
-const REDUCED_MOTION =
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+let REDUCED_MOTION = motionPreference.matches;
+motionPreference.addEventListener("change", () => {
+  REDUCED_MOTION = motionPreference.matches;
+  endPointer({ type: "pointercancel" });
+  wake();
+});
 
 /// Board chrome lives in the DOM above the canvas so it never burns into the GL
 /// surface. Updates are keyed, so this costs one string compare per frame.
@@ -1276,7 +1285,8 @@ function isDone(note) {
 }
 
 CANVAS.addEventListener("pointerdown", (event) => {
-  if (board.drag || pointer.down || event.isPrimary === false || event.button > 0) return;
+  if (event.isPrimary === false) { endPointer({ type: "pointercancel" }); return; }
+  if (board.drag || pointer.down || event.button > 0) return;
   // A gesture without capture can strand a held card outside this canvas.
   try { CANVAS.setPointerCapture(event.pointerId); } catch (_) { return; }
   wake();
@@ -1371,6 +1381,7 @@ CANVAS.addEventListener("pointermove", (event) => {
     return;
   }
 
+  if (event.pointerType !== "mouse") { board.hoverId = null; setCursor("default"); return; }
   const note = hitTest(p.x, p.y);
   const edge = note && edgeGrab(noteLocalPoint(note, p.x, p.y));
   board.hoverId = edge ? note.id : null;
@@ -1463,9 +1474,10 @@ CANVAS.addEventListener("dblclick", (event) => {
 });
 
 CANVAS.addEventListener("wheel", (event) => {
+  if (event.ctrlKey || event.metaKey) return; // Trackpad pinch and browser content zoom.
   event.preventDefault();
   wake();
-  if (event.ctrlKey || event.metaKey || event.altKey) {
+  if (event.altKey) {
     const p = toBoard(event.clientX, event.clientY);
     const next = clamp(board.zoom * Math.exp(-event.deltaY * 0.0025), 0.45, 2.4);
     // Keep the board point under the cursor fixed on screen.
@@ -1584,7 +1596,7 @@ function step(dt) {
 
     const eased = REDUCED_MOTION ? 1 : 1 - Math.exp(-dt * 9);
     note.appear += (note.appearTarget - note.appear) * eased;
-    const hoverTarget = board.hoverId === note.id && !note.dragging ? 1 : 0;
+    const hoverTarget = !REDUCED_MOTION && board.hoverId === note.id && !note.dragging ? 1 : 0;
     note.hover += (hoverTarget - note.hover) * (REDUCED_MOTION ? 1 : 1 - Math.exp(-dt * 14));
     const selectedTarget = board.selectedId === note.id ? 1 : 0;
     note.selected +=
@@ -1778,7 +1790,7 @@ function needsFrame() {
     if (Math.abs(note.peelTarget - note.peel) > 0.001 || Math.abs(note.peelVelocity) > 0.001) return true;
     if (Math.abs(note.appearTarget - note.appear) > 0.001) return true;
     if (note.dying) return true;
-    const hoverTarget = board.hoverId === note.id && !note.dragging ? 1 : 0;
+    const hoverTarget = !REDUCED_MOTION && board.hoverId === note.id && !note.dragging ? 1 : 0;
     if (Math.abs(hoverTarget - note.hover) > 0.001) return true;
     const selectedTarget = board.selectedId === note.id ? 1 : 0;
     if (Math.abs(selectedTarget - note.selected) > 0.001) return true;
@@ -1950,6 +1962,7 @@ function centerOn(note) {
 
 // Keyboard camera control for when the board itself has focus.
 window.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
   const step = 96;
   let handled = true;

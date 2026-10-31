@@ -1,5 +1,7 @@
 # Undo and utility-flow implementation verification
 
+The original implementation record below is preserved for commit `804254d9c0a881d00da7ea571dc8f15861674086`. The later mobile-native continuation, including all eleven source/emulation/hardware dispositions, is in [mobile-native-verification.md](mobile-native-verification.md). Its new evidence does not replace the original passing evidence.
+
 Completed locally on `fix/impeccable-ux`, based on trusted main `516fd6b1c39ddfbabc1fc2416ea3ef05a5bec3a1`. The canonical origin was verified without changing it. Only `~/Code/fridgie-ux` was edited. No push, deployment, production data/credentials access or production key rotation.
 
 The full baseline synthesis, all ten heuristic scores totaling **24/40**, observed B evidence versus source hypotheses, detector adjudication and assessment limitations are in [ux-critique.md](ux-critique.md). This is implementation verification, not a new heuristic rescore or a native accessibility certification.
@@ -105,3 +107,17 @@ All paths below are local. `UX` means `~/code/fridgie-runner/ux`.
 Only newly generated regression artifacts were archived from this worktree's `docs/artifacts/` into `UX/regression-evidence/`. Earlier failure captures remain recoverable there. Existing tracked evidence and the pre-existing untracked `node_modules` symlink were neither staged nor removed. Synthetic fixture state remains private and ignored; reports/screenshots contain no personal board data.
 
 Every newly started server and browser was stopped in explicit cleanup. Final listener inspection found none on owned test ports or proposed debugging port 18814. The pre-existing unrelated `openclaw-node` loopback listener at 18799 was identified and left alone. The pre-existing `fridgie-ux-implement` shell session was not repurposed or killed.
+
+## Mobile-native continuation
+
+The final relevant combined gate passes: `npm run check`, `npm run build`, nine selected keyboard/canvas units, new `npm run test:mobile` (7 groups), existing `test:ux` (12), `test:parity` (8), `test:browser` (15) and `test:boundaries` (5). Runtime suites ran serially with fresh synthetic fixtures in named detached tmux servers. Full untouched product/CLI/recovery/TLS/data/origin/runtime suites and baseline were not repeated.
+
+Reading/links/selection now remain native while top/bottom card chrome owns swipes; explicit Edit remains. Normal tear, coordinates, durable outbox, concurrent conflict protection and session-lived Undo retain their passing behavior. Browser zoom is released by the host, bridge, **and** renderer's own key handler; camera buttons remain and modifier camera zoom/reset now require Alt. Control-only active/selection/tap rules, capability-gated hover/input sizing, four-edge safe spacing, short dialog reachability, reactive reduced motion and the explicit light scheme are covered by the continuation report.
+
+The first combined attempt found the remaining renderer key interception; it was fixed and the corrected combined gate passed. Early focused attempts also exposed test-only screenshot resizing, async resize delivery and canonical iframe URL assumptions. Failed logs remain beside the final passing logs, not overwritten.
+
+The final source scan now includes iframe HTML. Exit **2** is one intentional cream-palette finding; the actionable 3.1:1 camera-label contrast finding was corrected to 4.62:1. Final mobile/desktop and dialog screenshots were inspected; the pinned in-page detector was used without retrying the cancelled CDP path. See the continuation report for final rendered counts and visual critique.
+
+After the combined gate, rendered detection prompted only 7px→8px index-button padding and balanced gesture-hint wrapping. The subsequent production build, five-width/60-target geometry check and five-state rendered detector passed. No behavior logic changed after the combined gate. The six final rendered instances are five intentional cream warnings and one nonblocking sharing wrap advisory.
+
+Evidence: `UX/mobile-combined-final.log` / `.exit`; `UX/mobile-evidence/accepted-final/results.json`; `ux-regression/`, `browser-regression/`, `boundaries-regression/` and `final/` under `UX/mobile-evidence/`. Physical phone, software keyboard, native pinch/selection, safe-area and installed-PWA acceptance remain open. Emulation is not hardware validation.
