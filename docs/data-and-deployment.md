@@ -184,3 +184,15 @@ existing sockets and revokes previous sessions. No key is returned in an export.
 
 Local development is loopback only. The celld proof does not authorize exposing
 an unauthenticated operator port or deploying a self-hosted production runtime.
+
+## Cloudflare CLI deployment
+
+The production cf CLI configuration is cloudflare.config.ts; wrangler.config.ts
+sets the asset build directory. wrangler.json remains the local fixture template.
+Both configurations use one SQLite Board and route /api/* through the Worker.
+Run npm run build, npm run check, then cf deploy --dry-run before deployment.
+Supply BOARD_KEY using cf deploy --secrets-file with a private .env file outside
+this repository. Never commit that file or real Board exports/device files.
+The account must remain on Workers Free; do not add a paid subscription. SQLite
+Durable Objects are supported on Free, and exceeding Free limits fails requests
+rather than enabling paid overage. Observability persistence is disabled here.

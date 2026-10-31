@@ -21,7 +21,8 @@
     "test:tls-qr": "node scripts/verify-tls-qr.mjs",
     "test:origins": "node scripts/verify-origins.mjs",
     "test:cli": "node scripts/verify-cli.mjs",
-    "test:views": "node scripts/verify-views.mjs"
+    "test:views": "node scripts/verify-views.mjs",
+    "deploy": "cf deploy"
   },
   "dependencies": {
     "@solidjs/web": "2.0.0-rc.20",
@@ -38,6 +39,7 @@
     "@types/node": "24.19.2",
     "@types/qrcode": "1.5.6",
     "@types/ws": "8.18.2",
+    "cf": "1.0.0-beta.26",
     "playwright": "1.64.1",
     "typescript": "6.0.3",
     "vite": "8.3.5",
