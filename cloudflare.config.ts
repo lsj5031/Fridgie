@@ -7,6 +7,7 @@ export default defineConfig({
     entrypoint: "./worker/index.ts",
     compatibilityDate: "2026-10-30",
     workersDev: true,
+    domains: ["fridgie.example.com"],
     observability: { enabled: false },
     assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*"] },
     exports: { Board: exports.durableObject({ storage: "sqlite" }) },
