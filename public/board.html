@@ -1171,14 +1171,16 @@ function panBy(dx, dy) {
   wake();
 }
 
-function zoomBy(factor) {
+function zoomBy(factor, clientX, clientY) {
   const next = clamp(board.zoom * factor, 0.45, 2.4);
-  // Keep the centre of the view fixed while the scale changes.
-  const centreX = board.pan.x + board.viewW / (2 * board.zoom);
-  const centreY = board.pan.y + board.viewH / (2 * board.zoom);
+  // Keep the board point under the gesture fixed, or use the view centre for controls.
+  const anchor = Number.isFinite(clientX) && Number.isFinite(clientY) ? toBoard(clientX, clientY) : {
+    x: board.pan.x + board.viewW / (2 * board.zoom),
+    y: board.pan.y + board.viewH / (2 * board.zoom),
+  };
+  board.pan.x = anchor.x - (anchor.x - board.pan.x) * (board.zoom / next);
+  board.pan.y = anchor.y - (anchor.y - board.pan.y) * (board.zoom / next);
   board.zoom = next;
-  board.pan.x = centreX - board.viewW / (2 * next);
-  board.pan.y = centreY - board.viewH / (2 * next);
   wake();
 }
 
@@ -1473,22 +1475,33 @@ CANVAS.addEventListener("dblclick", (event) => {
   }
 });
 
-CANVAS.addEventListener("wheel", (event) => {
-  if (event.ctrlKey || event.metaKey) return; // Trackpad pinch and browser content zoom.
+window.addEventListener("wheel", (event) => {
+  // Chromium and Firefox send trackpad pinch as Ctrl-wheel.
+  if (event.metaKey || (board.review && event.ctrlKey)) return;
+  if (event.target !== CANVAS && !event.ctrlKey) return;
   event.preventDefault();
-  wake();
-  if (event.altKey) {
-    const p = toBoard(event.clientX, event.clientY);
-    const next = clamp(board.zoom * Math.exp(-event.deltaY * 0.0025), 0.45, 2.4);
-    // Keep the board point under the cursor fixed on screen.
-    board.pan.x = p.x - (p.x - board.pan.x) * (board.zoom / next);
-    board.pan.y = p.y - (p.y - board.pan.y) * (board.zoom / next);
-    board.zoom = next;
+  if (event.ctrlKey || event.altKey) {
+    const sensitivity = event.ctrlKey ? 0.01 : 0.0025;
+    zoomBy(Math.exp(-event.deltaY * sensitivity), event.clientX, event.clientY);
   } else {
-    board.pan.x += event.deltaX / board.zoom;
-    board.pan.y += event.deltaY / board.zoom;
+    panBy(event.deltaX / board.zoom, event.deltaY / board.zoom);
   }
 }, { passive: false });
+
+if (!board.review) {
+  // Safari reports cumulative scale for each gesture.
+  let gestureScale = 1;
+  window.addEventListener("gesturestart", (event) => {
+    event.preventDefault();
+    gestureScale = 1;
+  }, { passive: false });
+  window.addEventListener("gesturechange", (event) => {
+    event.preventDefault();
+    if (!Number.isFinite(event.scale) || event.scale <= 0) return;
+    zoomBy(event.scale / gestureScale, event.clientX, event.clientY);
+    gestureScale = event.scale;
+  }, { passive: false });
+}
 
 CANVAS.addEventListener("contextmenu", (event) => event.preventDefault());
 

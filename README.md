@@ -131,7 +131,8 @@ Cmd/Ctrl-N creates; Enter completes or returns a card to pending;
 Backspace trashes; Shift-P previews; 1 returns to the board; 2 edits;
 Shift-F focuses filters; Alt-arrows/HJKL pan; Alt +/- zooms the board; Alt-0 resets;
 Shift-0 centers; R retries sync. These modifiers are shown in More → Keyboard help.
-Standard Cmd/Ctrl +/-/0 and trackpad pinch remain browser content zoom.
+Pinch on the desktop canvas to zoom the board from 45% to 240%.
+Standard Cmd/Ctrl +/-/0 control browser content zoom. Pinch still zooms page content on the phone review screen.
 Cmd/Ctrl-Q remains the browser/OS command. Plain Tab traverses web controls.
 Filter, selected card, preview and panel disclosure preferences persist on this
 browser/origin, separately from card data. Camera persistence remains local.

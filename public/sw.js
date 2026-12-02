@@ -1,5 +1,5 @@
 // Offline shell only. Never cache session exchange or API responses here.
-const CACHE = "fridgie-shell-v2";
+const CACHE = "fridgie-shell-v3";
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     // Initial HTML/JS loads before this worker controls the page. Precache the
@@ -9,7 +9,7 @@ self.addEventListener("install", (event) => {
     const assets = await response.json();
     if (!Array.isArray(assets) || assets.some((file) => typeof file !== "string" || !file.startsWith("/assets/") || file.includes(".."))) throw new Error("Invalid offline asset inventory");
     const cache = await caches.open(CACHE);
-    await cache.addAll(["/", "/icon.svg", "/manifest.webmanifest", "/board-board.html", "/board-board.html?review", "/board-bridge.js", ...assets]);
+    await cache.addAll(["/", "/icon.svg", "/apple-touch-icon.png", "/manifest.webmanifest", "/board-board.html", "/board-board.html?review", "/board-bridge.js", ...assets]);
   })());
   self.skipWaiting();
 });

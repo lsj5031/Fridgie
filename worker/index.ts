@@ -1,4 +1,4 @@
-import { applyOperation, parseOperation, parseExport, operationEvent, coalesceActivity, type ItemEvent, type Card, type Operation, type Outcome } from "../shared/model.ts";
+import { applyOperation, parseOperation, parseExport, operationEvent, coalesceActivity, OPERATION_REQUEST_LIMIT, type ItemEvent, type Card, type Operation, type Outcome } from "../shared/model.ts";
 
 interface Env { BOARD: DurableObjectNamespace; ASSETS: Fetcher; BOARD_KEY?: string; BOARD_NAME?: string }
 const json = (data: unknown, status = 200, headers = {}) =>
@@ -29,7 +29,7 @@ export default {
           const { done, value } = await reader.read();
           if (done) break;
           length += value.byteLength;
-          if (length > (url.pathname === "/api/import" ? 5000000 : 150000)) { await reader.cancel(); return json({ error: "too large" }, 413); }
+          if (length > (url.pathname === "/api/import" ? 5000000 : OPERATION_REQUEST_LIMIT)) { await reader.cancel(); return json({ error: "too large" }, 413); }
           chunks.push(value);
         }
         const body = new Uint8Array(length);
@@ -117,7 +117,7 @@ export class Board {
     const mutation = !["GET", "HEAD"].includes(request.method);
     const upgrade = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
     if ((origin && origin !== url.origin) || (!isBearer && (mutation || upgrade) && origin !== url.origin)) return json({ error: "origin" }, 403);
-    if (body.length > (url.pathname === "/api/import" ? 5000000 : 150000)) return json({ error: "too large" }, 413);
+    if (body.length > (url.pathname === "/api/import" ? 5000000 : OPERATION_REQUEST_LIMIT)) return json({ error: "too large" }, 413);
     const config = this.rows("SELECT key_hash, epoch FROM settings")[0];
     if (!config) return json({ error: "Board not initialized. Generate a local board key first." }, 503);
     if (url.pathname === "/api/session" && request.method === "POST") return this.exchange(request, body, config, Boolean(isBearer));
@@ -187,11 +187,8 @@ export class Board {
     }
     if (url.pathname === "/api/operations" && request.method === "POST") {
       let op: Operation;
-      try {
-        const text = body;
-        if (text.length > 150000) return json({ error: "too large" }, 413);
-        op = parseOperation(JSON.parse(text));
-      } catch { return json({ error: "Invalid operation" }, 400); }
+      try { op = parseOperation(JSON.parse(body)); }
+      catch { return json({ error: "Invalid operation" }, 400); }
       // Body reading yields. Validate again against the current session epoch.
       if (this.rows("SELECT epoch FROM settings")[0].epoch !== epoch ||
           !this.rows("SELECT hash FROM sessions WHERE hash=?", hash).length) return json({ error: "unauthorized" }, 401);

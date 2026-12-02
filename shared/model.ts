@@ -25,6 +25,7 @@ export interface ItemEvent {
 export interface Snapshot { schema: 1; seq: number; items: Card[]; purged?: Purged[]; eventSeq?: number; activity?: ItemEvent[] }
 export interface Outcome { ok: boolean; item?: Card; purged?: Purged; error?: string; draft?: Operation }
 export interface BoardExport { schema: 1; items: Card[] }
+export const OPERATION_REQUEST_LIMIT = 150_000;
 const actorPattern = /^[^\x00-\x1f\x7f]{1,64}$/;
 
 export function parseExport(value: unknown): BoardExport {
@@ -142,7 +143,11 @@ export function parseOperation(value: unknown): Operation {
   };
   if (Object.keys(fields).some((key) => !allowed[String(op.type)].includes(key))) throw new Error("Unknown field");
   for (const key of ["title", "body_md"]) {
-    if (key in fields && (typeof fields[key] !== "string" || fields[key].length > (key === "title" ? 2000 : 100000))) throw new Error(`Invalid ${key}`);
+    if (!(key in fields)) continue;
+    const text = fields[key];
+    if (typeof text !== "string") throw new Error(`Invalid ${key}`);
+    if (key === "title" && text.length > 2000) throw new RangeError("Title must be 2,000 characters or fewer.");
+    if (key === "body_md" && text.length > 100000) throw new RangeError("Notes must be 100,000 characters or fewer.");
   }
   if (["create", "edit"].includes(String(op.type)) && typeof fields.title !== "string") throw new Error("Title required");
   if ("color" in fields && !colors.includes(fields.color as Color)) throw new Error("Invalid color");
@@ -153,6 +158,17 @@ export function parseOperation(value: unknown): Operation {
         (typeof fields[key] !== "number" || !Number.isFinite(fields[key]) || fields[key] < 8 || fields[key] > 6000)) throw new Error(`Invalid ${key}`);
   }
   return op as unknown as Operation;
+}
+
+export function validateOperationSize(op: Operation) {
+  if (new TextEncoder().encode(JSON.stringify(op)).byteLength > OPERATION_REQUEST_LIMIT) {
+    throw new RangeError("This card is too large to sync. Shorten the notes and try again.");
+  }
+}
+
+export function operationRejection(status: number): Outcome | undefined {
+  if (status === 400) return { ok: false, error: "Invalid operation" };
+  if (status === 413) return { ok: false, error: "Operation exceeds upload size limit" };
 }
 
 // No I/O: the DO transaction and local optimistic view use the same reducer.

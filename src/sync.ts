@@ -1,4 +1,4 @@
-import { applyOperation, type Card, type Operation, type Snapshot, type Outcome } from "../shared/model.ts";
+import { applyOperation, parseOperation, validateOperationSize, operationRejection, type Card, type Operation, type Snapshot, type Outcome } from "../shared/model.ts";
 export interface Draft { operation: Operation; error: string }
 export interface EditorDraft {
   owner: string; cardId: string; base: number; generation: number; after?: string;
@@ -57,7 +57,8 @@ export async function enqueue(type: Operation["type"], cardId: string, value: Op
   await changeLocal((state) => {
     const current = visibleCards(state).find((item) => item.id === cardId);
     const predecessor = after || state.outbox.findLast((entry) => entry.cardId === cardId)?.id;
-    const operation: Operation = { id, cardId, base: baseOverride ?? current?.rev ?? 0, type, value, ...(predecessor ? { after: predecessor } : {}) };
+    const operation = parseOperation({ id, cardId, base: baseOverride ?? current?.rev ?? 0, type, value, ...(predecessor ? { after: predecessor } : {}) });
+    validateOperationSize(operation);
     const result = applyOperation(current, operation, new Date().toISOString(), visibleCards(state).length);
     if (!result.ok && !["conflict", "deleted", "missing"].includes(result.error || "")) throw new Error(result.error);
     const editors = { ...state.editors };
@@ -97,8 +98,9 @@ export async function synchronize(reset = false): Promise<void> {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(op),
       });
       if (response.status === 401) { setConnection("locked"); return; }
-      if (![200, 409].includes(response.status)) throw new Error(`Sync ${response.status}`);
-      const outcome: Outcome = await response.json();
+      const rejection = operationRejection(response.status);
+      if (!rejection && ![200, 409].includes(response.status)) throw new Error(`Sync ${response.status}`);
+      const outcome: Outcome = rejection ?? await response.json();
       await changeLocal((state) => ({
         ...state,
         snapshot: mergeSnapshot(state.snapshot, { schema: 1, seq: state.snapshot.seq, items: outcome.item ? [outcome.item] : [], purged: outcome.purged ? [outcome.purged] : [] }),
@@ -118,6 +120,7 @@ export async function synchronize(reset = false): Promise<void> {
     retries = 0;
     if (!websocket || websocket.readyState >= WebSocket.CLOSING) {
       websocket = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/events`);
+      websocket.onopen = () => void synchronize();
       websocket.onmessage = () => void synchronize();
       websocket.onclose = (event) => {
         websocket = undefined;

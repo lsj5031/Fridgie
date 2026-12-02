@@ -43,7 +43,10 @@ export function Editor(props: {
   });
   function serial<T>(job: () => Promise<T>) {
     const result = writes.then(job);
-    writes = result.then(() => {}, () => { setError("Could not save on this device. Keep this editor open, retry, or copy your text."); setMessage(""); });
+    writes = result.then(() => {}, (error) => {
+      setError(error instanceof RangeError ? error.message : "Could not save on this device. Keep this editor open, retry, or copy your text.");
+      setMessage("");
+    });
     return result;
   }
   function changed(patch: EditorDraft["value"] = {}) {

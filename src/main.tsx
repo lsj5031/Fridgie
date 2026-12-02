@@ -53,6 +53,9 @@ function App() {
   const cards = createMemo(() => visibleCards(local()));
   const cardsById = createMemo(() => new Map(cards().map((card) => [card.id, card])));
   const detailCard = createMemo(() => cardsById().get(detailId() || ""));
+  createEffect(() => detailId() && !detailCard(), (missing) => {
+    if (missing) setDetailId(null);
+  });
   const globalSearch = createMemo(() => searchAll() && Boolean(query().trim()));
   createEffect(() => ({ state: local(), request: undoRequest(), action: undo() }), ({ state, request, action }) => {
     if (!request) {
@@ -200,7 +203,6 @@ function App() {
     const card = top();
     if (!card || tearing() || editing() || detailId()) return;
     cancelGesture();
-    const next = reviewStep(review(), action);
     try {
       if (action === "complete") {
         setTearing(true);
@@ -208,11 +210,12 @@ function App() {
         await new Promise((resolve) => setTimeout(resolve, reduced() ? 0 : 260));
         await status(card, "done");
       } else {
+        const next = reviewStep(review(), "later");
         setUndo({ kind: "later", review: review(), label: `Next card: “${card.title}”`, buttonLabel: "Undo next card" });
         setUndoRequest(null);
         setFeedback(next.remainder.includes(card.id) ? "Left for another pass · still Pending. Nothing moved on your calendar." : "Moved to the back of this pass · still Pending");
+        setReview(next);
       }
-      setReview(next);
     } catch (error) { setError(String(error)); }
     finally { setDragX(0); setTearing(false); send({ type: "review_peel", id: card.id, progress: 0 }); }
   }

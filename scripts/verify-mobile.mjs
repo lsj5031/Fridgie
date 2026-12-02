@@ -237,6 +237,15 @@ try {
   await touch.context.close();
 
   const desktop = await device(false,1440,1000), dp = desktop.page;
+  const touchIcon = dp.locator('link[rel="apple-touch-icon"]');
+  assert.equal(await touchIcon.getAttribute("sizes"), "180x180");
+  const icon = await dp.request.get(new URL(await touchIcon.getAttribute("href"), dp.url()).href);
+  assert.equal(icon.status(), 200);
+  assert.equal(icon.headers()["content-type"].split(";")[0], "image/png");
+  const png = await icon.body();
+  assert.equal(png.toString("ascii", 12, 16), "IHDR");
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [180, 180]);
+  pass("The page links to a served 180 × 180 Apple Home Screen icon");
   await dp.waitForFunction(() => Boolean(document.querySelector("iframe")?.contentWindow?.Board));
   const frame = await (await dp.locator(".desktop iframe").elementHandle()).contentFrame();
   assert.ok(frame);
@@ -251,18 +260,47 @@ try {
   const afterKeys = await frame.evaluate(() => window.Board.stats());
   assert.equal(beforeKeys.zoom,afterKeys.zoom);
   assert.deepEqual(beforeKeys.pan,afterKeys.pan);
-  const wheel = await frame.locator("#stage").evaluate((el) => {
-    const before = window.Board.stats();
-    const events = [true,false].map((ctrlKey) => {
-      const event = new WheelEvent("wheel",{ deltaY:100,ctrlKey,metaKey:!ctrlKey,bubbles:true,cancelable:true });
-      el.dispatchEvent(event); return event.defaultPrevented;
-    });
-    return { events,before,after:window.Board.stats(),touch:getComputedStyle(el).touchAction };
+  const zoom = await frame.locator("#stage").evaluate((el) => {
+    const board = window.Board;
+    const clientX = 240, clientY = 180;
+    const wheel = (deltaY, modifiers) => !el.dispatchEvent(new WheelEvent("wheel", {
+      deltaY, clientX, clientY, ...modifiers, bubbles: true, cancelable: true,
+    }));
+    const gesture = (type, scale) => !el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      scale, clientX, clientY,
+    }));
+    board.dispatch({ type: "camera", action: "reset" });
+    const intercepted = [wheel(100, { metaKey: true }), wheel(100, { ctrlKey: true })];
+    const below = board.stats();
+    intercepted.push(wheel(-200, { ctrlKey: true }));
+    const above = board.stats();
+    board.dispatch({ type: "camera", action: "reset" });
+    intercepted.push(gesture("gesturestart", 1), gesture("gesturechange", 1.3));
+    const safariAbove = board.stats().zoom;
+    intercepted.push(gesture("gesturechange", 0.8));
+    return { intercepted, below, above, safariAbove, safariBelow: board.stats().zoom, clientX, clientY };
   });
-  assert.deepEqual(wheel.events,[false,false]); assert.equal(wheel.touch,"pinch-zoom");
-  assert.equal(wheel.before.zoom,wheel.after.zoom); assert.deepEqual(wheel.before.pan,wheel.after.pan);
+  assert.deepEqual(zoom.intercepted, [false, true, true, true, true, true]);
+  assert.ok(zoom.below.zoom < 1 && zoom.above.zoom > 1);
+  for (const { pan, zoom: scale } of [zoom.below, zoom.above]) {
+    // The public camera stats round the pan to whole board units.
+    assert.ok(Math.abs(pan.x + zoom.clientX / scale - zoom.clientX) <= 0.5);
+    assert.ok(Math.abs(pan.y + zoom.clientY / scale - zoom.clientY) <= 0.5);
+  }
+  assert.ok(zoom.safariAbove > 1 && zoom.safariBelow < 1);
+  await frame.evaluate(() => window.Board.dispatch({ type: "camera", action: "reset" }));
+  const canvas = await frame.locator("#stage").boundingBox();
+  const point = { x: Math.round(canvas.x + 240), y: Math.round(canvas.y + 180) };
+  await dp.mouse.move(point.x, point.y);
+  const desktopCDP = await desktop.context.newCDPSession(dp);
+  for (const [scaleFactor, direction] of [[0.65, -1], [2, 1]]) {
+    await desktopCDP.send("Input.synthesizePinchGesture", { ...point, scaleFactor, gestureSourceType: "mouse" });
+    const cameraZoom = await frame.evaluate(() => window.Board.stats().zoom);
+    assert.ok(direction * (cameraZoom - 1) > 0);
+  }
+  assert.equal(await dp.evaluate(() => visualViewport.scale), 1);
   await shot(dp,"04-desktop");
-  pass("Host and iframe release Ctrl/Cmd +/-/0 and Ctrl/Meta-wheel without camera mutation; dedicated canvas retains pinch-zoom");
+  pass("Trusted Chromium trackpad emulation and Safari gesture events zoom across 100% around the pointer. Browser keyboard zoom remains available");
   await desktop.context.close();
   assert.deepEqual(errors,[]);
   outcome = "passed";

@@ -31,12 +31,13 @@ try {
   await send("status", "done-a", { status: "done" }); await send("status", "done-b", { status: "done" });
   await send("status", "archive", { status: "archived" }); await send("delete", "trash");
   const original = await board();
-  async function device(width, height, touch = false, record = false) {
+  async function device(width, height, touch = false, record = false, configure) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, serviceWorkers: "block",
       recordVideo: record ? { dir: path.join(evidence, "recordings"), size: { width, height } } : undefined });
     assert.equal((await context.request.post(`${runtime.base}/api/session`, { headers: { Origin: runtime.base }, data: { key: runtime.key } })).status(), 200);
     const page = await context.newPage(); page.setDefaultTimeout(8000);
     page.on("pageerror", (error) => errors.push(error.message));
+    await configure?.(page);
     await page.goto(runtime.base);
     await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online");
     return { context, page };
@@ -50,7 +51,7 @@ try {
   const row = (id, target = page) => target.locator(`.index-row[data-id="${id}"]`);
   const top = (text) => page.waitForFunction((text) => document.querySelector(".review-card h1")?.textContent === text, text);
   const more = async (target = page) => { await target.locator(".app-more>summary").click(); };
-  const local = () => page.evaluate(() => new Promise((resolve) => {
+  const local = (target = page) => target.evaluate(() => new Promise((resolve) => {
     const req = indexedDB.open("fridgie-v1", 1); req.onsuccess = () => {
       const db = req.result, read = db.transaction("state").objectStore("state").get("board");
       read.onsuccess = () => { resolve(read.result); db.close(); };
@@ -296,8 +297,90 @@ try {
   await shot("10-desktop-done-direct-return", dp);
   await desktop.context.close();
   assert.deepEqual((await board()).map((card) => [card.id,card.pos_x,card.pos_y]), original.map((card) => [card.id,card.pos_x,card.pos_y]));
-  assert.deepEqual(errors, []);
   pass("Desktop retains the spatial Pending board and identical shared details/status; Done recovery is visible; all saved coordinates remain exact");
+
+  await send("create", "regression-first", { title: "Regression first" });
+  await send("create", "regression-second", { title: "Regression second" });
+  const regression = await device(390, 844, true, false, async (page) => {
+    await page.route("**/api/board", async (route) => {
+      const snapshot = await route.fetch();
+      await send("create", "socket-gap", { title: "Regression socket gap" });
+      await route.fulfill({ response: snapshot });
+    }, { times: 1 });
+    await page.addInitScript(() => {
+      // Hold the tear until another client's update is visible in this browser.
+      const schedule = window.setTimeout;
+      window.setTimeout = (fn, delay, ...args) => {
+        if (window === window.top && delay === 260 && typeof fn === "function") {
+          window.finishTear = () => fn(...args);
+          return 0;
+        }
+        return schedule(fn, delay, ...args);
+      };
+    });
+  });
+  const rp = regression.page;
+  await wait(async () => (await local(rp)).snapshot.items.some((card) => card.id === "socket-gap"));
+  pass("Opening the WebSocket catches a commit made after the first board snapshot");
+
+  await rp.getByRole("searchbox", { name: "Search cards" }).fill("regression");
+  await rp.getByRole("heading", { name: "Regression first", exact: true }).waitFor();
+  await rp.getByRole("button", { name: "Done →", exact: true }).click();
+  await rp.waitForFunction(() => typeof window.finishTear === "function");
+  await send("status", "regression-second", { status: "done" });
+  await wait(async () => (await local(rp)).snapshot.items.find((card) => card.id === "regression-second").status === "done");
+  await rp.evaluate(() => window.finishTear());
+  await rp.getByRole("heading", { name: "Regression socket gap", exact: true }).waitFor();
+  pass("A remote completion during the tear stays out of the local Pending queue");
+
+  await rp.getByRole("button", { name: "Details", exact: true }).click();
+  const activeDetails = rp.getByRole("dialog", { name: "Card details" });
+  await activeDetails.waitFor();
+  await send("delete", "socket-gap"); await send("purge", "socket-gap");
+  await activeDetails.waitFor({ state: "hidden" });
+  await rp.keyboard.press("Control+n");
+  const newCard = rp.getByRole("dialog", { name: "New card" });
+  await newCard.waitFor();
+  pass("A remote purge of the open card closes Details and restores global shortcuts");
+
+  const oversized = "家".repeat(55000);
+  await newCard.getByRole("textbox", { name: "Title" }).fill("Large note");
+  await newCard.getByRole("textbox", { name: "Notes" }).fill(oversized);
+  await newCard.getByRole("button", { name: "Save card" }).click();
+  await newCard.getByRole("alert").filter({ hasText: "too large to sync" }).waitFor();
+  await newCard.getByRole("button", { name: "Keep draft & leave" }).click();
+  await newCard.waitFor({ state: "hidden" });
+  const state = await local(rp);
+  assert.ok(Object.values(state.editors).some((draft) => draft.value.body_md === oversized));
+  assert.ok(!state.outbox.some((operation) => operation.value.body_md === oversized));
+  // Simulate already-saved outbox entries from before browser validation.
+  await rp.evaluate((oversized) => new Promise((resolve, reject) => {
+    const request = indexedDB.open("fridgie-v1", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result, tx = db.transaction("state", "readwrite");
+      const store = tx.objectStore("state"), read = store.get("board");
+      read.onsuccess = () => {
+        const state = read.result;
+        state.outbox.push(
+          { id: "legacy-large", cardId: "legacy-large", base: 0, type: "create", value: { title: "Legacy large note", body_md: oversized } },
+          { id: "legacy-invalid", cardId: "legacy-invalid", base: 0, type: "create", value: { title: "Legacy invalid note", body_md: "x".repeat(100001) } },
+          { id: "valid-after", cardId: "valid-after", base: 0, type: "create", value: { title: "Valid after rejected notes" } },
+        );
+        store.put(state, "board");
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }), oversized);
+  await rp.locator(".connection").click();
+  await wait(async () => (await board()).some((card) => card.id === "valid-after"));
+  const recovered = await local(rp);
+  assert.equal(recovered.drafts.find((draft) => draft.operation.id === "legacy-large").operation.value.body_md, oversized);
+  assert.ok(recovered.drafts.some((draft) => draft.operation.id === "legacy-invalid"));
+  pass("Oversized edits stay recoverable, and legacy HTTP 400/413 rejects do not block a later card");
+  await regression.context.close();
+  assert.deepEqual(errors, []);
   result = "passed";
 } catch (error) { failure = error.message; throw error; }
 finally {

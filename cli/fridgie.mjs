@@ -8,7 +8,7 @@ import { TextDecoder } from "node:util";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import lockfile from "proper-lockfile";
-import { applyOperation, parseTitle, titleSyntax, matchesCard, parseOperation, parseExport, displayOrder, resolveCard } from "../shared/model.ts";
+import { applyOperation, parseTitle, titleSyntax, matchesCard, parseOperation, parseExport, displayOrder, resolveCard, validateOperationSize, operationRejection } from "../shared/model.ts";
 
 const args = process.argv.slice(2);
 const requested = args[0] === "--help" ? (args.shift(), "help") : args[0]?.startsWith("--") ? "list" : args.shift() || "list";
@@ -56,8 +56,9 @@ async function sync(device) {
       method: "POST", headers: { Authorization: `Bearer ${device.token}`, "Content-Type": "application/json" },
       body: JSON.stringify(op), signal: AbortSignal.timeout(5000),
     });
-    if (![200, 409].includes(response.status)) throw new Error(`API ${response.status}; outbox retained`);
-    const result = await response.json();
+    const rejection = operationRejection(response.status);
+    if (!rejection && ![200, 409].includes(response.status)) throw new Error(`API ${response.status}; outbox retained`);
+    const result = rejection ?? await response.json();
     if (result.purged) {
       device.snapshot.purged = [...(device.snapshot.purged || []).filter((entry) => entry.id !== result.purged.id), result.purged];
       device.snapshot.items = device.snapshot.items.filter((item) => item.id !== result.purged.id);
@@ -410,7 +411,7 @@ Keys are read from explicit files, never command arguments or printed.`);
   }
   const after = device.outbox.findLast((entry) => entry.cardId === cardId)?.id;
   const operation = parseOperation({ id: opId, cardId, base, type, value, actor, ...(after ? { after } : {}) });
-  if (Buffer.byteLength(JSON.stringify(operation)) > 150000) throw new Error("Operation exceeds request limit; card unchanged");
+  validateOperationSize(operation);
   const result = applyOperation(current, operation, new Date().toISOString(), items.length);
   if (!result.ok) throw new Error(result.error);
   device.outbox.push(operation);
