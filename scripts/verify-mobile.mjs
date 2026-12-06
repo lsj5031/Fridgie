@@ -249,6 +249,7 @@ try {
   await dp.waitForFunction(() => Boolean(document.querySelector("iframe")?.contentWindow?.Board));
   const frame = await (await dp.locator(".desktop iframe").elementHandle()).contentFrame();
   assert.ok(frame);
+  await frame.waitForFunction(() => window.Board.stats().notes === 3);
   const beforeKeys = await frame.evaluate(() => window.Board.stats());
   for (const scope of [dp,frame]) {
     const keys = await scope.evaluate(() => ["+","=","-","0"].flatMap((key) => [false,true].map((meta) => {
@@ -263,30 +264,53 @@ try {
   const zoom = await frame.locator("#stage").evaluate((el) => {
     const board = window.Board;
     const clientX = 240, clientY = 180;
-    const wheel = (deltaY, modifiers) => !el.dispatchEvent(new WheelEvent("wheel", {
-      deltaY, clientX, clientY, ...modifiers, bubbles: true, cancelable: true,
+    const wheel = (deltaY, modifiers, deltaMode = 0) => !el.dispatchEvent(new WheelEvent("wheel", {
+      deltaY, deltaMode, clientX, clientY, ...modifiers, bubbles: true, cancelable: true,
     }));
     const gesture = (type, scale) => !el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
       scale, clientX, clientY,
     }));
-    board.dispatch({ type: "camera", action: "reset" });
+    // Isolate the wheel maths from the reset's note-centering pan.
+    board.dispatch({ type: "viewport", zoom: 1, pan_x: 0, pan_y: 0 });
     const intercepted = [wheel(100, { metaKey: true }), wheel(100, { ctrlKey: true })];
-    const below = board.stats();
+    const oneStep = board.stats();
+    intercepted.push(wheel(100, { ctrlKey: true }));
+    const twoSteps = board.stats();
     intercepted.push(wheel(-200, { ctrlKey: true }));
-    const above = board.stats();
-    board.dispatch({ type: "camera", action: "reset" });
+    const back = board.stats();
+    intercepted.push(wheel(3, { ctrlKey: true }, 1));
+    const lineStep = board.stats();
+    intercepted.push(wheel(1, { ctrlKey: true }, 2));
+    const pageStep = board.stats();
+    board.dispatch({ type: "viewport", zoom: 1, pan_x: 0, pan_y: 0 });
+    intercepted.push(wheel(5, { ctrlKey: true }));
+    const pinchWheel = board.stats();
+    // The HUD percentage is a reset control, not just a readout.
+    board.dispatch({ type: "viewport", zoom: 1.5, pan_x: 40, pan_y: 40 });
+    document.getElementById("hud-scale").click();
+    const hudReset = board.stats();
     intercepted.push(gesture("gesturestart", 1), gesture("gesturechange", 1.3));
     const safariAbove = board.stats().zoom;
     intercepted.push(gesture("gesturechange", 0.8));
-    return { intercepted, below, above, safariAbove, safariBelow: board.stats().zoom, clientX, clientY };
+    return { intercepted, oneStep, twoSteps, lineStep, pageStep, pinchWheel, back, hudReset, safariAbove,
+      safariBelow: board.stats().zoom, clientX, clientY, view: { width: innerWidth, height: innerHeight } };
   });
-  assert.deepEqual(zoom.intercepted, [false, true, true, true, true, true]);
-  assert.ok(zoom.below.zoom < 1 && zoom.above.zoom > 1);
-  for (const { pan, zoom: scale } of [zoom.below, zoom.above]) {
+  assert.deepEqual(zoom.intercepted, [false, true, true, true, true, true, true, true, true, true]);
+  assert.equal(zoom.oneStep.zoom, 0.75);
+  assert.equal(zoom.twoSteps.zoom, 0.5);
+  assert.equal(zoom.lineStep.zoom, 0.75);
+  assert.equal(zoom.pageStep.zoom, 0.5);
+  assert.equal(zoom.back.zoom, 1);
+  assert.ok(zoom.pinchWheel.zoom > 0.9 && zoom.pinchWheel.zoom < 1);
+  assert.equal(zoom.hudReset.zoom, 1);
+  for (const { pan, zoom: scale } of [zoom.oneStep, zoom.twoSteps, zoom.lineStep, zoom.pageStep, zoom.pinchWheel, zoom.back]) {
     // The public camera stats round the pan to whole board units.
     assert.ok(Math.abs(pan.x + zoom.clientX / scale - zoom.clientX) <= 0.5);
     assert.ok(Math.abs(pan.y + zoom.clientY / scale - zoom.clientY) <= 0.5);
   }
+  // Reset is 100% and centres the three synthetic cards (120..1060 × 100..340).
+  assert.ok(Math.abs(zoom.hudReset.pan.x - (590 - zoom.view.width / 2)) <= 1);
+  assert.ok(Math.abs(zoom.hudReset.pan.y - (220 - zoom.view.height / 2)) <= 1);
   assert.ok(zoom.safariAbove > 1 && zoom.safariBelow < 1);
   await frame.evaluate(() => window.Board.dispatch({ type: "camera", action: "reset" }));
   const canvas = await frame.locator("#stage").boundingBox();
@@ -300,7 +324,7 @@ try {
   }
   assert.equal(await dp.evaluate(() => visualViewport.scale), 1);
   await shot(dp,"04-desktop");
-  pass("Trusted Chromium trackpad emulation and Safari gesture events zoom across 100% around the pointer. Browser keyboard zoom remains available");
+  pass("Fixed 50–240% stops step once per normalized wheel notch (pixels, lines, pages), HUD reset centres cards at 100%, Safari pinch stays continuous, and trusted Chromium pinch spans 100% around the pointer");
   await desktop.context.close();
   assert.deepEqual(errors,[]);
   outcome = "passed";

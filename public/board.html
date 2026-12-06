@@ -26,13 +26,22 @@
   }
   #stage { touch-action: pinch-zoom; position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   #hud, #hud-scale {
-    position: fixed; z-index: 1; pointer-events: none;
+    position: fixed; z-index: 1;
     font-family: "DM Mono", ui-monospace, monospace; font-size: 9px;
     letter-spacing: 0.14em; color: var(--ink-muted); text-transform: uppercase;
   }
-  #hud { left: 24px; top: 19px; }
+  #hud { left: 24px; top: 19px; pointer-events: none; }
   #hud b { color: var(--ink); font-weight: 500; }
-  #hud-scale { right: 22px; bottom: 16px; }
+  #hud-scale {
+    right: 22px; bottom: 16px; pointer-events: auto;
+    appearance: none; -webkit-appearance: none;
+    margin: 0; padding: 4px 6px; border: 0; border-radius: 2px;
+    background: transparent; color: var(--ink-muted); cursor: pointer;
+    font: 9px "DM Mono", ui-monospace, monospace;
+    letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  #hud-scale:hover { color: var(--ink); background: rgba(20, 20, 20, 0.05); }
+  #hud-scale:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
   #empty {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
     z-index: 2;
@@ -98,7 +107,7 @@
 <canvas id="stage"></canvas>
 <div id="board-error" role="status" hidden></div>
 <div id="hud" aria-hidden="true"><b>BOARD</b><span id="hud-filter"> / OPEN WORK</span></div>
-<div id="hud-scale" aria-hidden="true">GRID 24 · 100%</div>
+<button id="hud-scale" type="button" title="Reset view" aria-label="Reset view to 100% and center on cards">GRID 24 · 100%</button>
 <div id="empty">
   <div class="empty-card">
     <div class="card-head">
@@ -1171,8 +1180,11 @@ function panBy(dx, dy) {
   wake();
 }
 
-function zoomBy(factor, clientX, clientY) {
-  const next = clamp(board.zoom * factor, 0.45, 2.4);
+const ZOOM_STOPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.4];
+
+function zoomTo(next, clientX, clientY) {
+  next = clamp(next, ZOOM_STOPS[0], ZOOM_STOPS[ZOOM_STOPS.length - 1]);
+  if (next === board.zoom) return;
   // Keep the board point under the gesture fixed, or use the view centre for controls.
   const anchor = Number.isFinite(clientX) && Number.isFinite(clientY) ? toBoard(clientX, clientY) : {
     x: board.pan.x + board.viewW / (2 * board.zoom),
@@ -1182,6 +1194,21 @@ function zoomBy(factor, clientX, clientY) {
   board.pan.y = anchor.y - (anchor.y - board.pan.y) * (board.zoom / next);
   board.zoom = next;
   wake();
+}
+
+function zoomBy(factor, clientX, clientY) {
+  zoomTo(board.zoom * factor, clientX, clientY);
+}
+
+function stepZoom(notches, clientX, clientY) {
+  const direction = Math.sign(notches);
+  for (let i = 0; i < Math.abs(notches); i++) {
+    const next = direction > 0
+      ? ZOOM_STOPS.find((value) => value > board.zoom + 0.0001)
+      : [...ZOOM_STOPS].reverse().find((value) => value < board.zoom - 0.0001);
+    if (next == null) break;
+    zoomTo(next, clientX, clientY);
+  }
 }
 
 function centreOnNotes() {
@@ -1200,6 +1227,13 @@ function centreOnNotes() {
   board.pan.y = top - (board.viewH / board.zoom - (bottom - top)) / 2;
   wake();
 }
+
+function resetView() {
+  board.zoom = 1;
+  centreOnNotes();
+}
+
+HUD_SCALE.addEventListener("click", () => resetView());
 
 /* ---------------------------- interaction -------------------------- */
 
@@ -1475,15 +1509,37 @@ CANVAS.addEventListener("dblclick", (event) => {
   }
 });
 
+// Chromium and Firefox report trackpad pinch as a rapid stream of small
+// Ctrl-wheel deltas. Keep that continuous; snap full notches. Browsers do not
+// distinguish a pinch from a high-resolution mouse held with Ctrl, so small
+// smooth-scroll mouse deltas follow the continuous path too. One physical
+// notch is 100 pixels, three lines or one page depending on how the browser
+// reports it, and the remainder lets high-resolution devices accumulate into
+// whole notches instead of racing through the stops.
+const WHEEL_NOTCH = [100, 3, 1];
+const WHEEL_PINCH = 20;
+let wheelNotches = 0;
+let lastWheel = 0;
+
 window.addEventListener("wheel", (event) => {
-  // Chromium and Firefox send trackpad pinch as Ctrl-wheel.
   if (event.metaKey || (board.review && event.ctrlKey)) return;
   if (event.target !== CANVAS && !event.ctrlKey) return;
   event.preventDefault();
-  if (event.ctrlKey || event.altKey) {
-    const sensitivity = event.ctrlKey ? 0.01 : 0.0025;
-    zoomBy(Math.exp(-event.deltaY * sensitivity), event.clientX, event.clientY);
+  if (event.ctrlKey && event.deltaMode === 0 && Math.abs(event.deltaY) < WHEEL_PINCH) {
+    wheelNotches = 0;
+    zoomBy(Math.exp(-event.deltaY * 0.01), event.clientX, event.clientY);
+  } else if (event.ctrlKey || event.altKey) {
+    const now = performance.now();
+    if (now - lastWheel > 250) wheelNotches = 0;
+    lastWheel = now;
+    wheelNotches += event.deltaY / (WHEEL_NOTCH[event.deltaMode] || WHEEL_NOTCH[0]);
+    const whole = Math.trunc(wheelNotches);
+    if (whole) {
+      wheelNotches -= whole;
+      stepZoom(-whole, event.clientX, event.clientY);
+    }
   } else {
+    wheelNotches = 0;
     panBy(event.deltaX / board.zoom, event.deltaY / board.zoom);
   }
 }, { passive: false });
@@ -1941,12 +1997,10 @@ function dispatch(raw) {
     case "camera": {
       if (message.action === "pan") panBy(message.dx || 0, message.dy || 0);
       else if (message.action === "zoom") zoomBy(message.factor || 1);
-      else if (message.action === "reset") {
-        board.zoom = 1;
-        board.pan.x = 0;
-        board.pan.y = 0;
-        wake();
-      } else if (message.action === "centre") centreOnNotes();
+      else if (message.action === "zoom-in") stepZoom(1);
+      else if (message.action === "zoom-out") stepZoom(-1);
+      else if (message.action === "reset") resetView();
+      else if (message.action === "centre") centreOnNotes();
       break;
     }
     case "reflow":
@@ -1957,7 +2011,7 @@ function dispatch(raw) {
       break;
     }
     case "viewport": {
-      if (typeof message.zoom === "number") board.zoom = clamp(message.zoom, 0.45, 2.4);
+      if (typeof message.zoom === "number") board.zoom = clamp(message.zoom, ZOOM_STOPS[0], ZOOM_STOPS[ZOOM_STOPS.length - 1]);
       if (typeof message.pan_x === "number") board.pan.x = message.pan_x;
       if (typeof message.pan_y === "number") board.pan.y = message.pan_y;
       break;
@@ -1984,9 +2038,9 @@ window.addEventListener("keydown", (event) => {
     case "ArrowRight": panBy(step, 0); break;
     case "ArrowUp": panBy(0, -step); break;
     case "ArrowDown": panBy(0, step); break;
-    case "+": case "=": zoomBy(1.12); break;
-    case "-": case "_": zoomBy(1 / 1.12); break;
-    case "0": board.zoom = 1; board.pan.x = 0; board.pan.y = 0; wake(); break;
+    case "+": case "=": stepZoom(1); break;
+    case "-": case "_": stepZoom(-1); break;
+    case "0": resetView(); break;
     default: handled = false;
   }
   if (handled) event.preventDefault();

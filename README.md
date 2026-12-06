@@ -129,10 +129,13 @@ Share board, Trash and keyboard help live in More.
 
 Cmd/Ctrl-N creates; Enter completes or returns a card to pending;
 Backspace trashes; Shift-P previews; 1 returns to the board; 2 edits;
-Shift-F focuses filters; Alt-arrows/HJKL pan; Alt +/- zooms the board; Alt-0 resets;
-Shift-0 centers; R retries sync. These modifiers are shown in More → Keyboard help.
-Pinch on the desktop canvas to zoom the board from 45% to 240%.
-Standard Cmd/Ctrl +/-/0 control browser content zoom. Pinch still zooms page content on the phone review screen.
+Shift-F focuses filters; Alt-arrows/HJKL pan; Alt +/- steps the board zoom through
+50, 75, 100, 125, 150, 200 and 240%; Alt-0 resets to 100% centered on the cards;
+Shift-0 centers at the current zoom; R retries sync. Reset view and the zoom
+buttons sit in the always-visible board toolbar, and clicking the GRID percentage
+also resets. Standard Cmd/Ctrl +/-/0 control browser content zoom. Pinch on the
+desktop canvas zooms continuously from 50% to 240%; pinch still zooms page content
+on the phone review screen.
 Cmd/Ctrl-Q remains the browser/OS command. Plain Tab traverses web controls.
 Filter, selected card, preview and panel disclosure preferences persist on this
 browser/origin, separately from card data. Camera persistence remains local.

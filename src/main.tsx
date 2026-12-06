@@ -333,7 +333,7 @@ function App() {
       const [dx, dy] = ({ "pan-left": [-96, 0], "pan-right": [96, 0], "pan-up": [0, -96], "pan-down": [0, 96] } as Record<string, number[]>)[name];
       send({ type: "camera", action: "pan", dx, dy });
     }
-    if (name === "zoom-in" || name === "zoom-out") send({ type: "camera", action: "zoom", factor: name === "zoom-in" ? 1.12 : 1 / 1.12 });
+    if (name === "zoom-in" || name === "zoom-out") send({ type: "camera", action: name });
     if (name === "reset" || name === "centre") send({ type: "camera", action: name });
     if (name === "refresh") await synchronize(true);
   }
@@ -484,7 +484,7 @@ function App() {
         <details class="shortcuts"><summary>Keyboard help</summary>
           <p>Cmd/Ctrl-K searches all cards. Choose This view to filter the current view. Escape returns to this view.</p>
           <p>Cmd/Ctrl-N new · Enter complete/return · Backspace trash · Shift-P edit preview · 1 board · 2 editor · R sync · Z undo. Native text Undo stays native.</p>
-          <p>Cmd/Ctrl + Alt: arrows/HJKL pan or change views · +/- board zoom · 0 reset · Shift-0 center. Browser zoom keeps its usual shortcuts.</p>
+          <p>Cmd/Ctrl + Alt: arrows/HJKL pan or change views · +/- board zoom · 0 reset view · Shift-0 center. Browser zoom keeps its usual shortcuts.</p>
           <p>Drag desktop paper to place it. Only Tidy board rearranges saved positions. On the phone, swipe right to complete and left for the next card.</p>
         </details>
       </div></details>
@@ -562,8 +562,8 @@ function App() {
       </main>
     </Show>
     <div class="utility-dock">
+      <Show when={!isReview() && !isList()}><div class="board-controls" role="toolbar" aria-label="Board view"><button onClick={() => send({ type: "reflow" })}>Tidy board</button><button onClick={() => send({ type: "camera", action: "reset" })}>Reset view</button><button onClick={() => send({ type: "camera", action: "centre" })}>Center</button><button aria-label="Zoom out" onClick={() => send({ type: "camera", action: "zoom-out" })}>−</button><button aria-label="Zoom in" onClick={() => send({ type: "camera", action: "zoom-in" })}>+</button></div></Show>
       <Show when={!isReview() && !isList()}><details class="card-index" open={indexOpen()} onToggle={(event) => setIndexOpen(event.currentTarget.open)}><summary>Cards ({filtered().length})</summary>
-        <div class="board-controls"><button onClick={() => send({ type: "reflow" })}>Tidy board</button><button onClick={() => send({ type: "camera", action: "centre" })}>Center</button><button aria-label="Zoom in" onClick={() => send({ type: "camera", action: "zoom", factor: 1.12 })}>+</button><button aria-label="Zoom out" onClick={() => send({ type: "camera", action: "zoom", factor: 1 / 1.12 })}>−</button></div>
         <For each={filtered().map((card) => card.id)}>{cardRow}</For>
       </details></Show>
     <details class="activity-feed" open={activityOpen()} onToggle={(event) => setActivityOpen(event.currentTarget.open)}>
