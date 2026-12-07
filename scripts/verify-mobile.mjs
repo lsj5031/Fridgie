@@ -245,7 +245,19 @@ try {
   const png = await icon.body();
   assert.equal(png.toString("ascii", 12, 16), "IHDR");
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [180, 180]);
-  pass("The page links to a served 180 × 180 Apple Home Screen icon");
+  const manifest = await (await dp.request.get(new URL("/manifest.webmanifest", dp.url()).href)).json();
+  for (const [size, purpose] of [[192, "any"], [512, "any maskable"]]) {
+    const entry = manifest.icons.find((candidate) => candidate.sizes === `${size}x${size}` && candidate.type === "image/png");
+    assert.ok(entry, `Manifest declares a ${size}px PNG icon`);
+    assert.equal(entry.purpose, purpose);
+    const response = await dp.request.get(new URL(entry.src, dp.url()).href);
+    assert.equal(response.status(), 200);
+    assert.equal(response.headers()["content-type"].split(";")[0], "image/png");
+    const bytes = await response.body();
+    assert.equal(bytes.toString("ascii", 12, 16), "IHDR");
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [size, size]);
+  }
+  pass("The page links a served 180 × 180 Apple Home Screen PNG and the manifest serves 192/512 PNG icons");
   await dp.waitForFunction(() => Boolean(document.querySelector("iframe")?.contentWindow?.Board));
   const frame = await (await dp.locator(".desktop iframe").elementHandle()).contentFrame();
   assert.ok(frame);
