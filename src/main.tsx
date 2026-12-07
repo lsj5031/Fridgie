@@ -502,13 +502,13 @@ function App() {
         <option value="view">This view</option><option value="all">All cards</option>
       </select>
     </nav>
-    <Show when={feedback()}><div class="undo" role="status"><span>{feedback()}</span>
+    <div class="status-slot"><Show when={feedback()}><div class="undo" role="status"><span>{feedback()}</span>
       <Show when={undo()}><button disabled={undoing()} onClick={() => void undoLast().catch((error) => setError(String(error)))}>{undo()?.buttonLabel}</button></Show>
-    </div></Show>
+    </div></Show></div>
     <Show when={error()}><div role="alert" class="banner">{error()} <button onClick={() => setError("")}>Dismiss</button></div></Show>
     <Show when={network() === "locked"}><section class="unlock paper">
       <form onSubmit={(event) => { event.preventDefault(); void login(key()).catch((error) => setError(String(error))); }}>
-        <label>Board key<input aria-label="Board key" type="password" value={key()} onInput={(event) => setKey(event.currentTarget.value)} autocomplete="off" autocapitalize="none" autocorrect="off" enterkeyhint="done" /></label>
+        <label>Board key<input name="board-key" aria-label="Board key" type="password" autocomplete="current-password" value={key()} onInput={(event) => setKey(event.currentTarget.value)} autocapitalize="none" autocorrect="off" enterkeyhint="done" required /></label>
         <button class="primary">Unlock board</button>
       </form><p class="hint">Saved local cards and unsent changes stay on this device.</p>
     </section></Show>

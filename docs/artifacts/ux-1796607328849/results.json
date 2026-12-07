@@ -1,0 +1,1285 @@
+{
+  "level": "Rendered synthetic local board, real API/IndexedDB/WebGL; Chrome on macOS",
+  "checks": [
+    "Delayed IndexedDB hydration and remote read show loading, then truly empty, never premature all-clear",
+    "Done button and synthesized right swipe complete; persistent mobile Undo survives 8.3s and Cmd-Z restores the same Pending card",
+    "Later feedback and Undo Later work at pass end; finite pass remains server-write-free with exact metadata and coordinates",
+    "Offline complete/Undo enqueues a guarded predecessor chain and reconnect drains once to Pending",
+    "In-flight complete/Undo rejects conflict and failed predecessor; readable recovery retains both changes without overwriting the newer edit",
+    "Delete Undo survives 8.3s; Done/Reopen and Trash/Restore recover exact cards after reload on mobile",
+    "Untitled and metadata-only editor offers durable leave/reload recovery or confirmed discard; no invalid card or duplicate recovery owner",
+    "Failed local writes retain exact editor text, announce no false success, copy works, and retry leaves a recoverable draft",
+    "Native editor text Undo stays native; preview links participate in Tab containment; review link taps do not open editor; background inert; editor/search entry, Escape and focus return work",
+    "Desktop Ctrl-Z forwards from board iframe, native search undo stays native, and newer revision refuses Undo without overwriting",
+    "320/390, short 700×360 and 720×500 (200%-equivalent) layouts: measured 44px targets, zero horizontal overflow, expanded scopes and Done/Trash controls; saved positions unchanged",
+    "Sharing focus trap/return/Escape, deliberate cancel/confirm, in-dialog failure, slow duplicate-submit prevention and successful SYNTHETIC-only key rotation"
+  ],
+  "errors": [],
+  "geometry": [
+    {
+      "scope": "Pending",
+      "viewport": {
+        "width": 320,
+        "height": 700
+      },
+      "documentWidth": 320,
+      "nav": {
+        "x": 0,
+        "y": 81,
+        "width": 320,
+        "height": 260
+      },
+      "main": {
+        "x": 0,
+        "y": 438,
+        "width": 320,
+        "height": 509
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 16,
+          "y": 24,
+          "width": 288,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 217.59375,
+          "y": -28,
+          "width": 86.40625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 16,
+          "y": 89,
+          "width": 76.515625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 96.515625,
+          "y": 89,
+          "width": 60.390625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 16,
+          "y": 193,
+          "width": 288,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 16,
+          "y": 237,
+          "width": 62.828125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 82.828125,
+          "y": 237,
+          "width": 72.265625,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 159.09375,
+          "y": 237,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 16,
+          "y": 289,
+          "width": 288,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 203,
+          "y": 141,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "← Next card",
+          "x": 16,
+          "y": 811,
+          "width": 89.328125,
+          "height": 64
+        },
+        {
+          "label": "Details",
+          "x": 115.328125,
+          "y": 811,
+          "width": 89.34375,
+          "height": 64
+        },
+        {
+          "label": "Done →",
+          "x": 214.671875,
+          "y": 811,
+          "width": 89.328125,
+          "height": 64
+        },
+        {
+          "label": "Activity (21)",
+          "x": 27,
+          "y": 972,
+          "width": 266,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Done",
+      "viewport": {
+        "width": 320,
+        "height": 700
+      },
+      "documentWidth": 320,
+      "nav": {
+        "x": 0,
+        "y": 81,
+        "width": 320,
+        "height": 260
+      },
+      "main": {
+        "x": 0,
+        "y": 426,
+        "width": 320,
+        "height": 360.15625
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 16,
+          "y": 24,
+          "width": 288,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 217.59375,
+          "y": -28,
+          "width": 86.40625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 16,
+          "y": 89,
+          "width": 76.515625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 96.515625,
+          "y": 89,
+          "width": 60.390625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 16,
+          "y": 193,
+          "width": 288,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 16,
+          "y": 237,
+          "width": 62.828125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 82.828125,
+          "y": 237,
+          "width": 72.265625,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 159.09375,
+          "y": 237,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 16,
+          "y": 289,
+          "width": 288,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 203,
+          "y": 141,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 27,
+          "y": 815.15625,
+          "width": 266,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Trash",
+      "viewport": {
+        "width": 320,
+        "height": 700
+      },
+      "documentWidth": 320,
+      "nav": {
+        "x": 0,
+        "y": 109,
+        "width": 320,
+        "height": 260
+      },
+      "main": {
+        "x": 0,
+        "y": 454,
+        "width": 320,
+        "height": 110.1875
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 16,
+          "y": 52,
+          "width": 288,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 217.59375,
+          "y": 0,
+          "width": 86.40625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 16,
+          "y": 117,
+          "width": 76.515625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 96.515625,
+          "y": 117,
+          "width": 60.390625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 16,
+          "y": 221,
+          "width": 288,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 16,
+          "y": 265,
+          "width": 62.828125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 82.828125,
+          "y": 265,
+          "width": 72.265625,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 159.09375,
+          "y": 265,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 16,
+          "y": 317,
+          "width": 288,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 203,
+          "y": 169,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 27,
+          "y": 593.1875,
+          "width": 266,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Pending",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "nav": {
+        "x": 0,
+        "y": 109,
+        "width": 390,
+        "height": 260
+      },
+      "main": {
+        "x": 0,
+        "y": 453,
+        "width": 390,
+        "height": 579
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 16,
+          "y": 52,
+          "width": 358,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 278.34375,
+          "y": 0,
+          "width": 95.65625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 16,
+          "y": 117,
+          "width": 84.265625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 104.265625,
+          "y": 117,
+          "width": 66.90625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 16,
+          "y": 221,
+          "width": 358,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 16,
+          "y": 265,
+          "width": 69.53125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 89.53125,
+          "y": 265,
+          "width": 79.703125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 173.234375,
+          "y": 265,
+          "width": 48.46875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 16,
+          "y": 317,
+          "width": 358,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 16,
+          "y": 169,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "← Next card",
+          "x": 16,
+          "y": 896,
+          "width": 112.65625,
+          "height": 64
+        },
+        {
+          "label": "Details",
+          "x": 138.65625,
+          "y": 896,
+          "width": 112.671875,
+          "height": 64
+        },
+        {
+          "label": "Done →",
+          "x": 261.328125,
+          "y": 896,
+          "width": 112.671875,
+          "height": 64
+        },
+        {
+          "label": "Activity (21)",
+          "x": 27,
+          "y": 1057,
+          "width": 336,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Done",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "nav": {
+        "x": 0,
+        "y": 109,
+        "width": 390,
+        "height": 260
+      },
+      "main": {
+        "x": 0,
+        "y": 441,
+        "width": 390,
+        "height": 275.78125
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 16,
+          "y": 52,
+          "width": 358,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 278.34375,
+          "y": 0,
+          "width": 95.65625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 16,
+          "y": 117,
+          "width": 84.265625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 104.265625,
+          "y": 117,
+          "width": 66.90625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 16,
+          "y": 221,
+          "width": 358,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 16,
+          "y": 265,
+          "width": 69.53125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 89.53125,
+          "y": 265,
+          "width": 79.703125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 173.234375,
+          "y": 265,
+          "width": 48.46875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 16,
+          "y": 317,
+          "width": 358,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 16,
+          "y": 169,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 27,
+          "y": 745.78125,
+          "width": 336,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Trash",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "nav": {
+        "x": 0,
+        "y": 109,
+        "width": 390,
+        "height": 260
+      },
+      "main": {
+        "x": 0,
+        "y": 441,
+        "width": 390,
+        "height": 110.1875
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 16,
+          "y": 52,
+          "width": 358,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 278.34375,
+          "y": 0,
+          "width": 95.65625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 16,
+          "y": 117,
+          "width": 84.265625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 104.265625,
+          "y": 117,
+          "width": 66.90625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 16,
+          "y": 221,
+          "width": 358,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 16,
+          "y": 265,
+          "width": 69.53125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 89.53125,
+          "y": 265,
+          "width": 79.703125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 173.234375,
+          "y": 265,
+          "width": 48.46875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 16,
+          "y": 317,
+          "width": 358,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 16,
+          "y": 169,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 27,
+          "y": 580.1875,
+          "width": 336,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Pending",
+      "viewport": {
+        "width": 700,
+        "height": 360
+      },
+      "documentWidth": 700,
+      "nav": {
+        "x": 0,
+        "y": 109,
+        "width": 700,
+        "height": 208
+      },
+      "main": {
+        "x": 140,
+        "y": 401,
+        "width": 420,
+        "height": 568
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 16,
+          "y": 52,
+          "width": 668,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 588.34375,
+          "y": 0,
+          "width": 95.65625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 16,
+          "y": 117,
+          "width": 84.265625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 104.265625,
+          "y": 117,
+          "width": 66.90625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 16,
+          "y": 169,
+          "width": 668,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 16,
+          "y": 213,
+          "width": 69.53125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 89.53125,
+          "y": 213,
+          "width": 79.703125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 173.234375,
+          "y": 213,
+          "width": 48.46875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 16,
+          "y": 265,
+          "width": 668,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 583,
+          "y": 117,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "← Next card",
+          "x": 156,
+          "y": 874,
+          "width": 122.65625,
+          "height": 44
+        },
+        {
+          "label": "Details",
+          "x": 288.65625,
+          "y": 874,
+          "width": 122.671875,
+          "height": 44
+        },
+        {
+          "label": "Done →",
+          "x": 421.328125,
+          "y": 874,
+          "width": 122.671875,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 27,
+          "y": 994,
+          "width": 646,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Done",
+      "viewport": {
+        "width": 700,
+        "height": 360
+      },
+      "documentWidth": 700,
+      "nav": {
+        "x": 0,
+        "y": 109,
+        "width": 700,
+        "height": 208
+      },
+      "main": {
+        "x": 0,
+        "y": 389,
+        "width": 700,
+        "height": 275.78125
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 16,
+          "y": 52,
+          "width": 668,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 588.34375,
+          "y": 0,
+          "width": 95.65625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 16,
+          "y": 117,
+          "width": 84.265625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 104.265625,
+          "y": 117,
+          "width": 66.90625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 16,
+          "y": 169,
+          "width": 668,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 16,
+          "y": 213,
+          "width": 69.53125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 89.53125,
+          "y": 213,
+          "width": 79.703125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 173.234375,
+          "y": 213,
+          "width": 48.46875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 16,
+          "y": 265,
+          "width": 668,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 583,
+          "y": 117,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 27,
+          "y": 693.78125,
+          "width": 646,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Trash",
+      "viewport": {
+        "width": 700,
+        "height": 360
+      },
+      "documentWidth": 700,
+      "nav": {
+        "x": 0,
+        "y": 109,
+        "width": 700,
+        "height": 208
+      },
+      "main": {
+        "x": 0,
+        "y": 389,
+        "width": 700,
+        "height": 110.1875
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 16,
+          "y": 52,
+          "width": 668,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 588.34375,
+          "y": 0,
+          "width": 95.65625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 16,
+          "y": 117,
+          "width": 84.265625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 104.265625,
+          "y": 117,
+          "width": 66.90625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 16,
+          "y": 169,
+          "width": 668,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 16,
+          "y": 213,
+          "width": 69.53125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 89.53125,
+          "y": 213,
+          "width": 79.703125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 173.234375,
+          "y": 213,
+          "width": 48.46875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 16,
+          "y": 265,
+          "width": 668,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 583,
+          "y": 117,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 27,
+          "y": 528.1875,
+          "width": 646,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Pending",
+      "viewport": {
+        "width": 720,
+        "height": 500
+      },
+      "documentWidth": 720,
+      "nav": {
+        "x": 0,
+        "y": 65,
+        "width": 720,
+        "height": 170
+      },
+      "main": {
+        "x": 0,
+        "y": 270,
+        "width": 720,
+        "height": 275
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 411.796875,
+          "y": 4,
+          "width": 70.25,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 573.8125,
+          "y": 4,
+          "width": 114.1875,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 32,
+          "y": 75,
+          "width": 95.796875,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 132.796875,
+          "y": 75,
+          "width": 75.953125,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 32,
+          "y": 131,
+          "width": 656,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 32,
+          "y": 180.5,
+          "width": 78.9375,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 115.9375,
+          "y": 180.5,
+          "width": 90.578125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 211.515625,
+          "y": 180.5,
+          "width": 54.875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 278.390625,
+          "y": 181,
+          "width": 150,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 587,
+          "y": 75,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "Cards (4)",
+          "x": 43,
+          "y": 638,
+          "width": 308,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 389,
+          "y": 638,
+          "width": 288,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Done",
+      "viewport": {
+        "width": 720,
+        "height": 500
+      },
+      "documentWidth": 720,
+      "nav": {
+        "x": 0,
+        "y": 65,
+        "width": 720,
+        "height": 170
+      },
+      "main": {
+        "x": 0,
+        "y": 282,
+        "width": 720,
+        "height": 275.78125
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 411.796875,
+          "y": 4,
+          "width": 70.25,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 573.8125,
+          "y": 4,
+          "width": 114.1875,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 32,
+          "y": 75,
+          "width": 95.796875,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 132.796875,
+          "y": 75,
+          "width": 75.953125,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 32,
+          "y": 131,
+          "width": 656,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 32,
+          "y": 180.5,
+          "width": 78.9375,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 115.9375,
+          "y": 180.5,
+          "width": 90.578125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 211.515625,
+          "y": 180.5,
+          "width": 54.875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 278.390625,
+          "y": 181,
+          "width": 150,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 587,
+          "y": 75,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 43,
+          "y": 598.78125,
+          "width": 634,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "scope": "Trash",
+      "viewport": {
+        "width": 720,
+        "height": 500
+      },
+      "documentWidth": 720,
+      "nav": {
+        "x": 0,
+        "y": 65,
+        "width": 720,
+        "height": 170
+      },
+      "main": {
+        "x": 0,
+        "y": 282,
+        "width": 720,
+        "height": 110.1875
+      },
+      "targets": [
+        {
+          "label": "online",
+          "x": 411.796875,
+          "y": 4,
+          "width": 70.25,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 573.8125,
+          "y": 4,
+          "width": 114.1875,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 32,
+          "y": 75,
+          "width": 95.796875,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 132.796875,
+          "y": 75,
+          "width": 75.953125,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 32,
+          "y": 131,
+          "width": 656,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 32,
+          "y": 180.5,
+          "width": 78.9375,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 115.9375,
+          "y": 180.5,
+          "width": 90.578125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 211.515625,
+          "y": 180.5,
+          "width": 54.875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (2)+home (2)",
+          "x": 278.390625,
+          "y": 181,
+          "width": 150,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 587,
+          "y": 75,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "Activity (21)",
+          "x": 43,
+          "y": 433.1875,
+          "width": 634,
+          "height": 44
+        }
+      ]
+    }
+  ],
+  "gaps": [
+    "Native iOS / Android / VoiceOver unavailable",
+    "Not arbitrary edit undo",
+    "Last-action Undo and Later queue are session-local; Done/Trash recovery survives reload"
+  ],
+  "status": "passed",
+  "serversStopped": true
+}

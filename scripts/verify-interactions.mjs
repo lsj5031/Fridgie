@@ -15,6 +15,15 @@ const wait = async (fn) => {
   for (let i = 0; i < 150; i++) { if (await fn()) return; await new Promise((resolve) => setTimeout(resolve, 50)); }
   throw new Error("Interaction condition timed out");
 };
+// A native modal blocks the page without setting the inert property, so test
+// the behavior: a background control cannot take focus while a dialog is open.
+const backgroundBlocked = (page, blocked = true) => page.evaluate((blocked) => {
+  const live = document.activeElement, background = document.querySelector(".board-content header .primary");
+  background.focus();
+  const actual = document.activeElement !== background;
+  if (live instanceof HTMLElement) live.focus();
+  return actual === blocked;
+}, blocked);
 try {
   const exchange = await fetch(`${runtime.base}/api/session`, { method: "POST", headers: { Authorization: "Bearer exchange", "Content-Type": "application/json" }, body: JSON.stringify({ key: runtime.key }) });
   const { token } = await exchange.json();
@@ -156,25 +165,25 @@ try {
   await opener.focus(); await page.keyboard.press("Enter");
   const detail = page.getByRole("dialog", { name: "Card details", exact: true });
   await detail.waitFor();
-  assert.equal(await page.locator(".board-content").evaluate((el) => el.inert), true);
+  assert.equal(await backgroundBlocked(page), true);
   assert.ok(await detail.getByRole("button", { name: "Return to pending", exact: true }).isVisible());
   await shot("05b-mobile-full-read-details");
   await detail.getByRole("link", { name: "Local reading link", exact: true }).focus(); await page.keyboard.press("Enter");
   assert.equal(await page.evaluate(() => location.hash), "#reading-link");
   await detail.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("dialog", { name: "Edit card", exact: true }).waitFor();
-  assert.equal(await page.locator(".board-content").evaluate((el) => el.inert), true);
+  assert.equal(await backgroundBlocked(page), true);
   assert.equal(await page.locator("[name=title]").evaluate((el) => el === document.activeElement), true);
   await shot("05c-mobile-editor");
   await page.locator("[name=body]").fill("Edited synthetic note with a [working link](#edited).");
   await page.keyboard.press("Escape");
   await detail.waitFor();
-  assert.equal(await page.locator(".board-content").evaluate((el) => el.inert), true);
+  assert.equal(await backgroundBlocked(page), true);
   await wait(async () => await detail.getByRole("button", { name: "Edit", exact: true }).evaluate((el) => el === document.activeElement));
   await wait(async () => (await board()).find((card) => card.id === "done-a").body_md.startsWith("Edited synthetic"));
   await page.keyboard.press("Escape");
   assert.equal(await opener.evaluate((el) => el === document.activeElement), true);
-  assert.equal(await page.locator(".board-content").evaluate((el) => el.inert), false);
+  assert.equal(await backgroundBlocked(page, false), true);
   pass("Shared read/detail → Edit → Escape flushes the owned draft, returns focus to Edit, then back to the original card; Markdown links work");
 
   let held = false;

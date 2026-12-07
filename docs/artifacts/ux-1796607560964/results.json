@@ -1,0 +1,16 @@
+{
+  "level": "Rendered synthetic local board, real API/IndexedDB/WebGL; Chrome on macOS",
+  "checks": [
+    "Delayed IndexedDB hydration and remote read show loading, then truly empty, never premature all-clear"
+  ],
+  "errors": [],
+  "geometry": [],
+  "gaps": [
+    "Native iOS / Android / VoiceOver unavailable",
+    "Not arbitrary edit undo",
+    "Last-action Undo and Later queue are session-local; Done/Trash recovery survives reload"
+  ],
+  "status": "failed",
+  "error": "Status strip must not move the review card\n+ actual - expected\n\n+ 377.265625\n- 364.265625\n",
+  "serversStopped": true
+}

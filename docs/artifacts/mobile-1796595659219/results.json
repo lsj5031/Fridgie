@@ -1,0 +1,842 @@
+{
+  "status": "failed",
+  "checks": [
+    "Precise mouse selection/body drag, link click/Enter and native wheel reading never edit or mutate",
+    "Captured swipe cancellation, capture loss, second pointer, blur, subthreshold and vertical chrome drags write nothing",
+    "Original right tear commits only on release; Undo survives 8.3s; left Later/Undo remain server-write-free",
+    "In-session reduced motion removes left transform and all host completion/progressive curl",
+    "Six portrait/short/landscape/desktop reflows with injected four-edge insets: no overflow, 44px targets, reachable first/last dialog controls, exact saved positions",
+    "Chrome coarse/no-hover capability context: trusted link/control taps, >=16px editable fonts, selectable reading, pinch/scroll/light policy and unrestricted viewport",
+    "The page links to a served 180 × 180 Apple Home Screen icon"
+  ],
+  "errors": [],
+  "geometry": [
+    {
+      "width": 320,
+      "height": 700,
+      "scrollWidth": 320,
+      "nav": {
+        "x": 0,
+        "y": 197,
+        "right": 320,
+        "bottom": 509,
+        "width": 320,
+        "height": 312
+      },
+      "main": {
+        "x": 0,
+        "y": 606,
+        "right": 320,
+        "bottom": 1097,
+        "width": 320,
+        "height": 491
+      },
+      "headerPadding": "36px",
+      "targets": [
+        {
+          "label": "online · 1 saved locally",
+          "x": 36,
+          "y": 140,
+          "right": 284,
+          "bottom": 184,
+          "width": 248,
+          "height": 44
+        },
+        {
+          "label": "More",
+          "x": 220.234375,
+          "y": 36,
+          "right": 284,
+          "bottom": 80,
+          "width": 63.765625,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 36,
+          "y": 88,
+          "right": 122.40625,
+          "bottom": 132,
+          "width": 86.40625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 36,
+          "y": 205,
+          "right": 112.515625,
+          "bottom": 249,
+          "width": 76.515625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 116.515625,
+          "y": 205,
+          "right": 176.90625,
+          "bottom": 249,
+          "width": 60.390625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 36,
+          "y": 361,
+          "right": 284,
+          "bottom": 405,
+          "width": 248,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 36,
+          "y": 405,
+          "right": 98.828125,
+          "bottom": 449,
+          "width": 62.828125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 102.828125,
+          "y": 405,
+          "right": 175.09375,
+          "bottom": 449,
+          "width": 72.265625,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 179.09375,
+          "y": 405,
+          "right": 223.09375,
+          "bottom": 449,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (3)+home (3)",
+          "x": 36,
+          "y": 457,
+          "right": 284,
+          "bottom": 501,
+          "width": 248,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 36,
+          "y": 309,
+          "right": 137,
+          "bottom": 353,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "← Next card",
+          "x": 36,
+          "y": 939,
+          "right": 112,
+          "bottom": 1025,
+          "width": 76,
+          "height": 86
+        },
+        {
+          "label": "Details",
+          "x": 122,
+          "y": 939,
+          "right": 198,
+          "bottom": 1025,
+          "width": 76,
+          "height": 86
+        },
+        {
+          "label": "Done →",
+          "x": 208,
+          "y": 939,
+          "right": 284,
+          "bottom": 1025,
+          "width": 76,
+          "height": 86
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "height": 320,
+      "scrollWidth": 390,
+      "nav": {
+        "x": 0,
+        "y": 145,
+        "right": 390,
+        "bottom": 405,
+        "width": 390,
+        "height": 260
+      },
+      "main": {
+        "x": 0,
+        "y": 464,
+        "right": 390,
+        "bottom": 1003,
+        "width": 390,
+        "height": 539
+      },
+      "headerPadding": "36px",
+      "targets": [
+        {
+          "label": "online",
+          "x": 36,
+          "y": 88,
+          "right": 354,
+          "bottom": 132,
+          "width": 318,
+          "height": 44
+        },
+        {
+          "label": "More",
+          "x": 186.578125,
+          "y": 36,
+          "right": 250.34375,
+          "bottom": 80,
+          "width": 63.765625,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 258.34375,
+          "y": 36,
+          "right": 354,
+          "bottom": 80,
+          "width": 95.65625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 36,
+          "y": 153,
+          "right": 120.265625,
+          "bottom": 197,
+          "width": 84.265625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 124.265625,
+          "y": 153,
+          "right": 191.171875,
+          "bottom": 197,
+          "width": 66.90625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 36,
+          "y": 257,
+          "right": 354,
+          "bottom": 301,
+          "width": 318,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 36,
+          "y": 301,
+          "right": 105.53125,
+          "bottom": 345,
+          "width": 69.53125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 109.53125,
+          "y": 301,
+          "right": 189.234375,
+          "bottom": 345,
+          "width": 79.703125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 193.234375,
+          "y": 301,
+          "right": 241.703125,
+          "bottom": 345,
+          "width": 48.46875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (3)+home (3)",
+          "x": 36,
+          "y": 353,
+          "right": 354,
+          "bottom": 397,
+          "width": 318,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 36,
+          "y": 205,
+          "right": 137,
+          "bottom": 249,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "← Next card",
+          "x": 36,
+          "y": 867,
+          "right": 135.328125,
+          "bottom": 931,
+          "width": 99.328125,
+          "height": 64
+        },
+        {
+          "label": "Details",
+          "x": 145.328125,
+          "y": 867,
+          "right": 244.671875,
+          "bottom": 931,
+          "width": 99.34375,
+          "height": 64
+        },
+        {
+          "label": "Done →",
+          "x": 254.671875,
+          "y": 867,
+          "right": 354,
+          "bottom": 931,
+          "width": 99.328125,
+          "height": 64
+        }
+      ]
+    },
+    {
+      "width": 700,
+      "height": 360,
+      "scrollWidth": 700,
+      "nav": {
+        "x": 0,
+        "y": 145,
+        "right": 700,
+        "bottom": 353,
+        "width": 700,
+        "height": 208
+      },
+      "main": {
+        "x": 140,
+        "y": 412,
+        "right": 560,
+        "bottom": 981,
+        "width": 420,
+        "height": 569
+      },
+      "headerPadding": "36px",
+      "targets": [
+        {
+          "label": "online",
+          "x": 36,
+          "y": 88,
+          "right": 664,
+          "bottom": 132,
+          "width": 628,
+          "height": 44
+        },
+        {
+          "label": "More",
+          "x": 496.578125,
+          "y": 36,
+          "right": 560.34375,
+          "bottom": 80,
+          "width": 63.765625,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 568.34375,
+          "y": 36,
+          "right": 664,
+          "bottom": 80,
+          "width": 95.65625,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 36,
+          "y": 153,
+          "right": 120.265625,
+          "bottom": 197,
+          "width": 84.265625,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 124.265625,
+          "y": 153,
+          "right": 191.171875,
+          "bottom": 197,
+          "width": 66.90625,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 36,
+          "y": 205,
+          "right": 664,
+          "bottom": 249,
+          "width": 628,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 36,
+          "y": 249,
+          "right": 105.53125,
+          "bottom": 293,
+          "width": 69.53125,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 109.53125,
+          "y": 249,
+          "right": 189.234375,
+          "bottom": 293,
+          "width": 79.703125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 193.234375,
+          "y": 249,
+          "right": 241.703125,
+          "bottom": 293,
+          "width": 48.46875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (3)+home (3)",
+          "x": 36,
+          "y": 301,
+          "right": 664,
+          "bottom": 345,
+          "width": 628,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 563,
+          "y": 153,
+          "right": 664,
+          "bottom": 197,
+          "width": 101,
+          "height": 44
+        },
+        {
+          "label": "← Next card",
+          "x": 176,
+          "y": 845,
+          "right": 285.328125,
+          "bottom": 909,
+          "width": 109.328125,
+          "height": 64
+        },
+        {
+          "label": "Details",
+          "x": 295.328125,
+          "y": 845,
+          "right": 404.671875,
+          "bottom": 909,
+          "width": 109.34375,
+          "height": 64
+        },
+        {
+          "label": "Done →",
+          "x": 414.671875,
+          "y": 845,
+          "right": 524,
+          "bottom": 909,
+          "width": 109.328125,
+          "height": 64
+        }
+      ]
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "scrollWidth": 844,
+      "nav": {
+        "x": 0,
+        "y": 101,
+        "right": 844,
+        "bottom": 271,
+        "width": 844,
+        "height": 170
+      },
+      "main": {
+        "x": 0,
+        "y": 306,
+        "right": 844,
+        "bottom": 520.5,
+        "width": 844,
+        "height": 214.5
+      },
+      "headerPadding": "40px",
+      "targets": [
+        {
+          "label": "online",
+          "x": 515.796875,
+          "y": 40,
+          "right": 586.046875,
+          "bottom": 84,
+          "width": 70.25,
+          "height": 44
+        },
+        {
+          "label": "More",
+          "x": 600.046875,
+          "y": 40,
+          "right": 663.8125,
+          "bottom": 84,
+          "width": 63.765625,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 677.8125,
+          "y": 40,
+          "right": 792,
+          "bottom": 84,
+          "width": 114.1875,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 52,
+          "y": 111,
+          "right": 147.796875,
+          "bottom": 155,
+          "width": 95.796875,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 152.796875,
+          "y": 111,
+          "right": 228.75,
+          "bottom": 155,
+          "width": 75.953125,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 52,
+          "y": 167,
+          "right": 792,
+          "bottom": 211,
+          "width": 740,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 52,
+          "y": 216.5,
+          "right": 130.9375,
+          "bottom": 260.5,
+          "width": 78.9375,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 135.9375,
+          "y": 216.5,
+          "right": 226.515625,
+          "bottom": 260.5,
+          "width": 90.578125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 231.515625,
+          "y": 216.5,
+          "right": 286.390625,
+          "bottom": 260.5,
+          "width": 54.875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (3)+home (3)",
+          "x": 298.390625,
+          "y": 217,
+          "right": 448.390625,
+          "bottom": 261,
+          "width": 150,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 691,
+          "y": 111,
+          "right": 792,
+          "bottom": 155,
+          "width": 101,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "width": 720,
+      "height": 500,
+      "scrollWidth": 720,
+      "nav": {
+        "x": 0,
+        "y": 101,
+        "right": 720,
+        "bottom": 271,
+        "width": 720,
+        "height": 170
+      },
+      "main": {
+        "x": 0,
+        "y": 306,
+        "right": 720,
+        "bottom": 581,
+        "width": 720,
+        "height": 275
+      },
+      "headerPadding": "40px",
+      "targets": [
+        {
+          "label": "online",
+          "x": 391.796875,
+          "y": 40,
+          "right": 462.046875,
+          "bottom": 84,
+          "width": 70.25,
+          "height": 44
+        },
+        {
+          "label": "More",
+          "x": 476.046875,
+          "y": 40,
+          "right": 539.8125,
+          "bottom": 84,
+          "width": 63.765625,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 553.8125,
+          "y": 40,
+          "right": 668,
+          "bottom": 84,
+          "width": 114.1875,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 52,
+          "y": 111,
+          "right": 147.796875,
+          "bottom": 155,
+          "width": 95.796875,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 152.796875,
+          "y": 111,
+          "right": 228.75,
+          "bottom": 155,
+          "width": 75.953125,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 52,
+          "y": 167,
+          "right": 668,
+          "bottom": 211,
+          "width": 616,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 52,
+          "y": 216.5,
+          "right": 130.9375,
+          "bottom": 260.5,
+          "width": 78.9375,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 135.9375,
+          "y": 216.5,
+          "right": 226.515625,
+          "bottom": 260.5,
+          "width": 90.578125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 231.515625,
+          "y": 216.5,
+          "right": 286.390625,
+          "bottom": 260.5,
+          "width": 54.875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (3)+home (3)",
+          "x": 298.390625,
+          "y": 217,
+          "right": 448.390625,
+          "bottom": 261,
+          "width": 150,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 567,
+          "y": 111,
+          "right": 668,
+          "bottom": 155,
+          "width": 101,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440,
+      "nav": {
+        "x": 0,
+        "y": 101,
+        "right": 1440,
+        "bottom": 271,
+        "width": 1440,
+        "height": 170
+      },
+      "main": {
+        "x": 0,
+        "y": 306,
+        "right": 1440,
+        "bottom": 856,
+        "width": 1440,
+        "height": 550
+      },
+      "headerPadding": "40px",
+      "targets": [
+        {
+          "label": "online",
+          "x": 1111.796875,
+          "y": 40,
+          "right": 1182.046875,
+          "bottom": 84,
+          "width": 70.25,
+          "height": 44
+        },
+        {
+          "label": "More",
+          "x": 1196.046875,
+          "y": 40,
+          "right": 1259.8125,
+          "bottom": 84,
+          "width": 63.765625,
+          "height": 44
+        },
+        {
+          "label": "+ New card",
+          "x": 1273.8125,
+          "y": 40,
+          "right": 1388,
+          "bottom": 84,
+          "width": 114.1875,
+          "height": 44
+        },
+        {
+          "label": "Pending",
+          "x": 52,
+          "y": 111,
+          "right": 147.796875,
+          "bottom": 155,
+          "width": 95.796875,
+          "height": 44
+        },
+        {
+          "label": "Done",
+          "x": 152.796875,
+          "y": 111,
+          "right": 228.75,
+          "bottom": 155,
+          "width": 75.953125,
+          "height": 44
+        },
+        {
+          "label": "More views",
+          "x": 52,
+          "y": 167,
+          "right": 1388,
+          "bottom": 211,
+          "width": 1336,
+          "height": 44
+        },
+        {
+          "label": "Notes",
+          "x": 52,
+          "y": 216.5,
+          "right": 130.9375,
+          "bottom": 260.5,
+          "width": 78.9375,
+          "height": 44
+        },
+        {
+          "label": "Archive",
+          "x": 135.9375,
+          "y": 216.5,
+          "right": 226.515625,
+          "bottom": 260.5,
+          "width": 90.578125,
+          "height": 44
+        },
+        {
+          "label": "All",
+          "x": 231.515625,
+          "y": 216.5,
+          "right": 286.390625,
+          "bottom": 260.5,
+          "width": 54.875,
+          "height": 44
+        },
+        {
+          "label": "Projects / contexts@weekend (3)+home (3)",
+          "x": 298.390625,
+          "y": 217,
+          "right": 448.390625,
+          "bottom": 261,
+          "width": 150,
+          "height": 44
+        },
+        {
+          "label": "This viewAll cards",
+          "x": 1287,
+          "y": 111,
+          "right": 1388,
+          "bottom": 155,
+          "width": 101,
+          "height": 44
+        }
+      ]
+    }
+  ],
+  "serversStopped": true,
+  "evidenceLevel": "Playwright Chrome on macOS; mouse/keyboard/wheel, trusted emulated touch taps, synthetic cancellation/zoom events; injected safe-area variables",
+  "gaps": [
+    "No iOS/Safari/Android hardware or installed PWA",
+    "Short viewport is not software-keyboard verification",
+    "Zoom default handling and touch-action policy are not measured physical pinch/browser zoom",
+    "Hybrid any-pointer:coarse source policy only; no attached touch + trackpad"
+  ]
+}

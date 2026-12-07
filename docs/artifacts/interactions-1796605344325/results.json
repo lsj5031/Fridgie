@@ -1,0 +1,57 @@
+{
+  "status": "passed",
+  "checks": [
+    "Mobile Pending retains trusted BODY tear with no held write and contextual guarded Undo",
+    "Detail status actions save through the guarded path; success and retryable local-storage errors are announced inside the modal without false success",
+    "Done is a readable scrollable list after reload, with directly visible Return to pending and explicit inverse feedback",
+    "Offline Return to pending survives reload in the durable outbox and drains once without losing review eligibility",
+    "Shared read/detail → Edit → Escape flushes the owned draft, returns focus to Edit, then back to the original card; Markdown links work",
+    "A concurrent newer revision rejects Return to pending, keeps the conflict draft and announces that nothing was overwritten",
+    "One search entry preserves current-view filtering and accessible Cmd-K global #identity search, keyboard selection, IME safety, scope return and archived status",
+    "Trash is a canvas-free recovery list with direct Restore and guarded Undo; Share and keyboard help are secondary More actions with focus return",
+    "Notes, project, context and Archive capabilities remain progressively disclosed and usable on mobile",
+    "Desktop retains the spatial Pending board and identical shared details/status; Done recovery is visible; all saved coordinates remain exact",
+    "Opening the WebSocket catches a commit made after the first board snapshot",
+    "A remote completion during the tear stays out of the local Pending queue",
+    "A remote purge of the open card closes Details and restores global shortcuts",
+    "Oversized edits stay recoverable, and legacy HTTP 400/413 rejects do not block a later card"
+  ],
+  "errors": [],
+  "receipts": [
+    {
+      "point": "offline-return-reload-reconnect",
+      "card": {
+        "id": "done-b",
+        "short_id": "09z6",
+        "kind": "todo",
+        "status": "open",
+        "priority": null,
+        "title": "Book dentist",
+        "projects": [
+          "home"
+        ],
+        "contexts": [
+          "weekend"
+        ],
+        "metadata": {
+          "due": "later"
+        },
+        "body_md": "[Local reading link](#reading-link)\n\nA synthetic household note.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.\n\nRead all the details without losing your place.",
+        "color": "cream",
+        "pos_x": 1000,
+        "pos_y": 120,
+        "rot_deg": -0.25,
+        "z_index": 4,
+        "rev": 3,
+        "created_at": "2026-12-07T01:02:25.254Z",
+        "updated_at": "2026-12-07T01:02:27.474Z",
+        "completed_at": null,
+        "deleted_at": null,
+        "actor": "user"
+      },
+      "outbox": []
+    }
+  ],
+  "serversStopped": true,
+  "level": "Synthetic isolated board; rendered Chrome on macOS with trusted emulated touch, keyboard and mouse, not hardware iOS/Android/VoiceOver"
+}

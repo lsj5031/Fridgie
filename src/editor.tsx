@@ -4,7 +4,7 @@ import DOMPurify from "dompurify";
 import { colors, titleSyntax, parseTitle, type Card } from "../shared/model.ts";
 import { changeLocal, enqueue, type EditorDraft } from "./sync.ts";
 import { keyboardAction } from "./keyboard.ts";
-import { modalFocus } from "./modal.ts";
+import { openDialog } from "./modal.ts";
 
 export const safeMarkdown = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: false }), { FORBID_TAGS: ["img", "iframe"], FORBID_ATTR: ["style"] });
 export function Editor(props: {
@@ -29,8 +29,12 @@ export function Editor(props: {
   const [closing, setClosing] = createSignal(false);
   const [leave, setLeave] = createSignal(false);
   const [discard, setDiscard] = createSignal(false);
+  const [titleTouched, setTitleTouched] = createSignal(false);
   const invalidTitle = () => !parseTitle(title()).title;
-  let surface!: HTMLElement;
+  // A fresh card opens without a red warning; flag a missing title only after
+  // the user has actually edited it.
+  const titleProblem = () => titleTouched() && invalidTitle();
+  let dialog!: HTMLDialogElement;
   function togglePreview() {
     const next = !preview();
     setPreview(next);
@@ -91,12 +95,16 @@ export function Editor(props: {
       return true;
     });
   }
+  function closeDialog() {
+    if (dialog.open) dialog.close();
+    props.onClose();
+  }
   async function close() {
     setClosing(true);
     try {
       if (generation > saved && invalidTitle()) { setLeave(true); return; }
       do { if (!await flush()) { setLeave(true); return; } } while (saved < generation);
-      props.onClose();
+      closeDialog();
     } catch { /* Keep failed dirty owner editable. */ }
     finally { setClosing(false); }
   }
@@ -113,7 +121,7 @@ export function Editor(props: {
           const editors = { ...state.editors }; delete editors[recovered.owner]; return { ...state, editors };
         });
       });
-      props.onClose();
+      closeDialog();
     } catch { /* Text remains mounted; never claim a failed write was kept. */ }
     finally { setClosing(false); }
   }
@@ -128,7 +136,7 @@ export function Editor(props: {
         if (recovered) delete editors[recovered.owner];
         return { ...state, editors };
       }); });
-      props.onClose();
+      closeDialog();
     } catch { /* Keep the text if durable removal failed. */ }
     finally { setClosing(false); }
   }
@@ -140,7 +148,7 @@ export function Editor(props: {
     setClosing(true);
     try {
       if (generation > saved && invalidTitle()) { setLeave(true); return; }
-      do { if (!await flush()) { setLeave(true); return; } } while (saved < generation); props.onClose(); props.onAction(action, cardId);
+      do { if (!await flush()) { setLeave(true); return; } } while (saved < generation); closeDialog(); props.onAction(action, cardId);
     }
     catch { /* The dirty owner must stay mounted after a failed local save. */ }
     finally { setClosing(false); }
@@ -152,7 +160,8 @@ export function Editor(props: {
     void close();
   }
   onSettled(() => {
-    const releaseFocus = modalFocus(surface, titleField);
+    const releaseFocus = openDialog(dialog, () => void close());
+    titleField.focus();
     if (recovered || seed) changed();
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (generation > saved) { event.preventDefault(); event.returnValue = ""; }
@@ -160,10 +169,9 @@ export function Editor(props: {
     window.addEventListener("beforeunload", beforeUnload);
     return () => { releaseFocus(); clearTimeout(timer); window.removeEventListener("beforeunload", beforeUnload); };
   });
-  return <div class="scrim" onClick={(event) => { if (event.target === event.currentTarget) void close(); }}>
-    <section ref={(el) => { surface = el; }} class="editor paper" role="dialog" aria-modal="true" aria-label={initial ? "Edit card" : "New card"} onKeyDown={(event) => {
+  return <dialog ref={(el) => { dialog = el; }} class="modal editor paper" aria-label={initial ? "Edit card" : "New card"}
+    onCancel={(event) => { event.preventDefault(); void close(); }} onKeyDown={(event) => {
       if (event.isComposing) return;
-      if (event.key === "Escape") { event.preventDefault(); void close(); }
       const action = keyboardAction(event);
       if (action) {
         event.preventDefault();
@@ -174,8 +182,8 @@ export function Editor(props: {
     }}>
       <form onSubmit={save} novalidate>
         <div class="card-head"><span>{initial ? `CARD / ${initial.short_id}` : "NEW CARD"}</span><button type="button" onClick={() => void close()} aria-label="Close editor">×</button></div>
-        <label>Title<textarea ref={(el) => { titleField = el; }} name="title" rows="2" value={title()} aria-invalid={invalidTitle() ? "true" : "false"} aria-describedby={invalidTitle() ? "title-error" : undefined} onInput={(event) => { setTitle(event.currentTarget.value); changed({ title: event.currentTarget.value }); }} required maxlength="2000" placeholder="(A) Get milk +home @shops" /></label>
-        <Show when={invalidTitle()}><p id="title-error" class="field-error">Add a title, not just +projects or @contexts, to save a card.</p></Show>
+        <label>Title<textarea ref={(el) => { titleField = el; }} name="title" rows="2" value={title()} aria-invalid={titleProblem() ? "true" : "false"} aria-describedby={titleProblem() ? "title-error" : undefined} onInput={(event) => { setTitle(event.currentTarget.value); setTitleTouched(true); changed({ title: event.currentTarget.value }); }} required maxlength="2000" placeholder="(A) Get milk +home @shops" /></label>
+        <Show when={titleProblem()}><p id="title-error" class="field-error">Add a title, not just +projects or @contexts, to save a card.</p></Show>
         <div class="editor-options"><label>Paper<select value={color()} onChange={(event) => { setColor(event.currentTarget.value as Card["color"]); changed({ color: event.currentTarget.value }); }}><For each={colors}>{(stock) => <option value={stock}>{stock}</option>}</For></select></label>
           <label>Kind<select value={kind()} onChange={(event) => { setKind(event.currentTarget.value as Card["kind"]); changed({ kind: event.currentTarget.value }); }}><option value="todo">Task</option><option value="note">Note</option></select></label>
           <button type="button" aria-pressed={preview() ? "true" : "false"} onClick={togglePreview}>Preview</button></div>
@@ -197,6 +205,5 @@ export function Editor(props: {
         </Show>
         <div class="editor-actions"><button type="button" onClick={() => void close()}>Close</button><button class="primary" disabled={closing()} type="submit">{closing() ? "Saving…" : "Save card"}</button></div>
       </form>
-    </section>
-  </div>;
+  </dialog>;
 }

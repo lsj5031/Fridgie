@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "checks": [
+    "Actual persisted schema-1 fixture upgrades additively to schema 3 with exact cards, sessions and dedup receipts retained",
+    "Global palette selects archived card without reopening it; dirty Cmd-1 saves its owner before returning to Pending",
+    "Short-ID global search, wrapping arrows and IME-safe Enter retain Done status; preview shortcut works in editor",
+    "Focused iframe forwards native camera/filter shortcuts; exact 96px pan, fixed 25% zoom stops, visible Reset view and filter focus are observable",
+    "Project/context counts agree; persistent last-action Undo restores deletion; Done/Reopen recovers the superseded completion",
+    "Previously offline browser drops purged cached card on reconnect; its stale edit remains a conflict draft rather than resurrecting content",
+    "Confirmed purge removes content and all stale create/edit/restore/import paths reject; canonical export excludes purged card",
+    "Whole-process restart preserves purged-ID protection; actual SQLite active rows and historical receipts no longer contain removed body"
+  ],
+  "errors": [],
+  "input": "synthetic keyboard/mouse; real Chrome/WebGL/Worker/SQLite"
+}

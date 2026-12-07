@@ -95,9 +95,13 @@ try {
   const phone = await device(390, 844, true), { page, context } = phone;
   await ready(page);
   await shot(page, "03-mobile-rest");
+  const restingTop = (await page.locator(".review-card").boundingBox()).y;
   const original = await board();
   await page.getByRole("button", { name: "Done →", exact: true }).click();
   await status("ux-1", "done");
+  await page.locator(".undo").waitFor();
+  assert.equal((await page.locator(".review-card").boundingBox()).y, restingTop, "Status strip must not move the review card");
+  assert.ok((await page.locator(".undo").boundingBox()).height <= 60, "Status strip fits the row reserved for it on phones");
   await page.waitForTimeout(8300);
   assert.equal(await undo(page).isVisible(), true);
   await shot(page, "04-mobile-undo-after-8s");
@@ -202,6 +206,8 @@ try {
   await nav(page, "Pending").click();
   const opener = page.getByRole("button", { name: "+ New card", exact: true });
   await opener.click();
+  assert.equal(await page.locator("[name=title]").getAttribute("aria-invalid"), "false");
+  assert.equal(await page.locator("#title-error").count(), 0);
   await page.locator("[name=body]").fill("Untitled synthetic notes stay recoverable.");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Keep draft & leave", exact: true }).click();
@@ -209,9 +215,9 @@ try {
   await page.reload();
   await page.getByRole("button", { name: "Recover in editor", exact: true }).click();
   assert.equal(await page.locator("[name=body]").inputValue(), "Untitled synthetic notes stay recoverable.");
+  await page.locator("[name=title]").fill("+home @desk");
   assert.equal(await page.locator("[name=title]").getAttribute("aria-invalid"), "true");
   assert.equal(await page.locator("#title-error").isVisible(), true);
-  await page.locator("[name=title]").fill("+home @desk");
   await page.getByRole("button", { name: "Save card", exact: true }).click();
   await page.getByRole("button", { name: "Discard unsaved changes", exact: true }).click();
   await page.getByRole("button", { name: "Confirm discard draft", exact: true }).click();
@@ -263,7 +269,13 @@ try {
   assert.equal(await page.getByRole("button", { name: "Close editor", exact: true }).evaluate((el) => el === document.activeElement), true);
   await page.keyboard.press("Shift+Tab");
   assert.equal(await page.getByRole("button", { name: "Save card", exact: true }).evaluate((el) => el === document.activeElement), true);
-  assert.equal(await page.locator(".board-content").evaluate((el) => el.inert), true);
+  assert.equal(await page.evaluate(() => {
+    const live = document.activeElement, background = document.querySelector(".board-content header .primary");
+    background.focus();
+    const blocked = document.activeElement !== background;
+    if (live instanceof HTMLElement) live.focus();
+    return blocked;
+  }), true);
   await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(await opener.evaluate((el) => el === document.activeElement), true);
   await page.getByRole("searchbox", { name: "Search cards" }).fill("Modal link test");

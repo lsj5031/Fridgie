@@ -1,0 +1,12 @@
+{
+  "status": "passed",
+  "checks": [
+    "Active Milk search: Later → Undo Later → Later retains only Milk; Laundry, Done and Trash never appear; no server writes",
+    "Completion Undo immediately includes the restored matching open card, excluding nonmatching, Done and Trash cards",
+    "Completion Undo uses the current search, not the saved search; restored Milk stays outside the Laundry review",
+    "Completion Undo preserves the current Done scope; restored open Milk becomes review-eligible only on returning to Pending"
+  ],
+  "errors": [],
+  "serversStopped": true,
+  "level": "Local synthetic API/IndexedDB board, Playwright Chrome on macOS, not hardware touch"
+}
