@@ -3,7 +3,7 @@
 /* Peel geometry regression check — runnable invariants for the NOTE_VERT curl
  * deformation in assets/web/board.html. No browser, no pixels: pure geometry.
  *
- *   node assets/web/board-geometry-check.mjs
+ *   node tests/board-geometry-check.mjs
  *
  * Invariants asserted over a battery of grabs (corners AND mid-edge) and the
  * full peel range:
