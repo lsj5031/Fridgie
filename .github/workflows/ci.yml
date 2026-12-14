@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests, types and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit and DOM tests
+        run: npm test
+
+      - name: TypeScript (app and worker)
+        run: npm run check
+
+      - name: Vite build
+        run: npm run build
+
+      - name: The build ships the board renderer
+        run: |
+          test -f dist/board.html
+          test -f dist/board-bridge.js
+          grep -q '/board.html' dist/assets/*.js
+
+  runtime:
+    name: Worker runtime (wrangler dev)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Runtime checks
+        run: npm run test:runtime
