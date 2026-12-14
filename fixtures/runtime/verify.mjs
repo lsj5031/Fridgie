@@ -21,7 +21,7 @@ const pass = (name) => { checks.push(name); console.log(`PASS ${name}`); };
 const { default: WebSocket } = await import(process.env.FRIDGIE_WS_MODULE || "ws");
 async function start() {
   const command = runtime === "celld"
-    ? "~/Code/experiments/celld-opencode2/bin/celld"
+    ? process.env.CELLD_BIN || "celld"
     : path.resolve(here, "../../node_modules/.bin/wrangler");
   const args = runtime === "celld"
     ? ["dev", project, "--host", "127.0.0.1", "--port", String(port), "--logs", "--no-watch"]
@@ -30,9 +30,9 @@ async function start() {
   child = spawn(command, args, {
     cwd: project,
     env: { ...process.env, WRANGLER_SEND_METRICS: "false", CLOUDFLARE_CF_FETCH_ENABLED: "false",
-      ...(runtime === "wrangler" ? { WRANGLER_LOG_PATH: `~/code/fridgie-runner/logs/fixture-${Date.now()}.wrangler.log` } : {}),
+      ...(runtime === "wrangler" && process.env.FRIDGIE_RUNNER_LOGS ? { WRANGLER_LOG_PATH: path.join(process.env.FRIDGIE_RUNNER_LOGS, `fixture-${Date.now()}.wrangler.log`) } : {}),
       XDG_CONFIG_HOME: project, TMPDIR: path.join(project, "tmp"),
-      CELLD_ESBUILD: "~/Code/experiments/celld-opencode2/node_modules/.bin/esbuild",
+      ...(process.env.CELLD_ESBUILD ? { CELLD_ESBUILD: process.env.CELLD_ESBUILD } : {}),
       CELLD_TOKIO_THREADS: "2", CELLD_MAX_RESIDENT_CELLS: "4", CELLD_ACTIVATIONS: "2" },
     stdio: ["ignore", "pipe", "pipe"],
   });

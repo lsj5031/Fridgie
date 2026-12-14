@@ -39,7 +39,7 @@ export async function localRuntime(label, port = 18787, options = {}) {
     console.log(JSON.stringify({ runtime: "official-wrangler-local", args, syntheticState: project }));
     child = spawn(path.join(root, "node_modules/.bin/wrangler"), args, {
       cwd: project,
-      env: { ...process.env, WRANGLER_SEND_METRICS: "false", CLOUDFLARE_CF_FETCH_ENABLED: "false", WRANGLER_LOG_PATH: `~/code/fridgie-runner/logs/${label}-${Date.now()}.wrangler.log`, XDG_CONFIG_HOME: project, TMPDIR: path.join(project, "tmp") },
+      env: { ...process.env, WRANGLER_SEND_METRICS: "false", CLOUDFLARE_CF_FETCH_ENABLED: "false", ...(process.env.FRIDGIE_RUNNER_LOGS ? { WRANGLER_LOG_PATH: path.join(process.env.FRIDGIE_RUNNER_LOGS, `${label}-${Date.now()}.wrangler.log`) } : {}), XDG_CONFIG_HOME: project, TMPDIR: path.join(project, "tmp") },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout.on("data", (data) => process.stdout.write(String(data).replaceAll(key, "[synthetic-key-redacted]")));
