@@ -1,8 +1,8 @@
-# Board reference crosswalk
+# Renderer and model reference notes
 
 Source: supplied read-only archive subset of commit
 `3fb4a6830e159d130d6d3eb15f6aba8008400864`, Apache-2.0,
-`~/code/fridgie-runner/reference`. No edits to original Board.
+`~/code/fridgie-runner/reference`. No edits were made to the reference sources.
 
 | Actual source | Behavior inspected | Acceptance |
 |---|---|---|

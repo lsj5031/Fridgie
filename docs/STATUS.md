@@ -6,7 +6,7 @@ Continuation 003 resumed `91cb0ffdf6a886c1cad7cfb3c683f593f5c6f99c`, with only
 the supervisor's `editor-1793396254343` and `parity-1793396259917` artifacts
 untracked. Both are preserved unchanged and included in this handoff.
 PLAN, README and user AGENTS read; PLAN/STATUS reread at phase boundaries.
-No remote, publishing, cloud deployment, real user DB access or Board edits.
+No remote, publishing, cloud deployment, real user DB access or edits to the reference sources.
 
 ## Implemented
 
@@ -18,7 +18,7 @@ No remote, publishing, cloud deployment, real user DB access or Board edits.
   SQLite/WS attachments. HTTP development exchange is loopback-only.
 - Atomic operation IDs/receipts, revisions, durable conflict drafts and
   tombstones. IndexedDB cache/outbox, bounded retry, real offline shell/reload.
-- Reused actual Board shaders/mesh/painter/hit testing/curl/drag. Solid editor,
+- Reused the reference WebGL2 shaders/mesh/painter/hit testing/curl/drag. Solid editor,
   sanitized Markdown, title shortcuts, search, filters, statuses, trash/recovery,
   short undo, independent completion/deletion undo targets, explicit tidy and
   camera controls/persistence.
@@ -31,7 +31,7 @@ No remote, publishing, cloud deployment, real user DB access or Board edits.
   Native aliases, batch pre-resolution, display indexes and numeric identity
   precedence; color/actor/JSON, external editor and historical journal watch.
   Watch reconnect/catch-up, concurrent writes, stdin and rotation are exercised.
-- Version-1 export/schema docs and backup restore. Read-only Board SQLite
+- Version-1 export/schema docs and backup restore. Read-only old-board SQLite
   schema 1/2 migration, exact synthetic data parity and repeat-import dedup.
   Separate build names/manifests/icons verified. Deployment template provided.
 - Complete pinned native source crosswalk, including native workspace runtime,
@@ -57,7 +57,7 @@ No remote, publishing, cloud deployment, real user DB access or Board edits.
 
 ## Initial exercised gates and evidence (historical)
 
-All checks below were authored in this run except the 22 inherited Board
+All checks below were authored in this run except the 22 inherited reference
 renderer tests and geometry checker, copied with only target paths changed.
 The starting repository had no implementation tests.
 

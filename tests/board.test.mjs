@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const html = readFileSync(new URL("../public/board-board.html", import.meta.url), "utf8");
+const html = readFileSync(new URL("../public/board.html", import.meta.url), "utf8");
 const textLayout = () => {
   const c = vm.createContext({ Intl });
   vm.runInContext(html.slice(html.indexOf("function cleanBodyExcerpt("), html.indexOf("function paintNoteTexture(")), c);

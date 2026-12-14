@@ -513,7 +513,7 @@ function App() {
       </form><p class="hint">Saved local cards and unsent changes stay on this device.</p>
     </section></Show>
     <Show when={isReview()} fallback={<Show when={isList()} fallback={<main class="desktop" aria-busy={ready() ? "false" : "true"}>
-      <iframe title="Free paper board" src="/board-board.html" ref={(el) => { frame = el; }} onLoad={syncBoard} />
+      <iframe title="Free paper board" src="/board.html" ref={(el) => { frame = el; }} onLoad={syncBoard} />
       <Show when={!ready()}><div class="board-state paper" role="status">Loading saved cards…</div></Show>
     </main>}>
       <main class="card-list" aria-label={globalSearch() ? "Search results" : `${filter() === "done" ? "Done" : filter() === "trash" ? "Trash" : "Saved"} cards`} aria-busy={ready() ? "false" : "true"}>
@@ -537,7 +537,7 @@ function App() {
             <Show when={pending().length > 1}><div class="stack-edge edge-one" /></Show>
             <div class="review-surface" data-phase={tearing() ? "complete" : dragX() > 0 ? "tear" : dragX() < 0 ? "later" : "rest"}
               style={{ transform: dragX() < 0 && !reduced() ? `translateX(${dragX()}px) rotate(${dragX() / 40}deg)` : "none" }}>
-              <iframe class="tear-renderer" title="Paper tear animation" tabindex="-1" aria-hidden="true" src="/board-board.html?review" ref={(el) => { frame = el; }} onLoad={syncBoard} />
+              <iframe class="tear-renderer" title="Paper tear animation" tabindex="-1" aria-hidden="true" src="/board.html?review" ref={(el) => { frame = el; }} onLoad={syncBoard} />
               <div class="review-card paper" data-color={card().color}
                 ref={(el) => { cardElement = el; }}
                 style={{ opacity: !reduced() && (dragX() > 0 || tearing()) ? "0" : "1" }}

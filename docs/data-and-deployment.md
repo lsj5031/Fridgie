@@ -132,7 +132,7 @@ Maximum import body is 5 MB;
 unsupported schemas or invalid entries are rejected.
 
 The migrator opens only the explicitly supplied SQLite file with `readOnly:true`,
-supports old Board schema 1 and 2, and refuses newer/unknown versions. Schema 1
+supports old-board schema 1 and 2, and refuses newer/unknown versions. Schema 1
 has no `deleted_at`, so it becomes null. Source data is not reparsed through title
 syntax. Exact stored content/status/layout/count/timestamps are preserved. Legacy
 transient `peel_amount` and event history are not part of the Fridgie card
@@ -192,7 +192,7 @@ sets the asset build directory. wrangler.json remains the local fixture template
 Both configurations use one SQLite Board and route /api/* through the Worker.
 Run npm run build, npm run check, then cf deploy --dry-run before deployment.
 Supply BOARD_KEY using cf deploy --secrets-file with a private .env file outside
-this repository. Never commit that file or real Board exports/device files.
+this repository. Never commit that file or real board exports/device files.
 The account must remain on Workers Free; do not add a paid subscription. SQLite
 Durable Objects are supported on Free, and exceeding Free limits fails requests
 rather than enabling paid overage. Observability persistence is disabled here.

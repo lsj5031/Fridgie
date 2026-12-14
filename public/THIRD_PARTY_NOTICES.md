@@ -1,6 +1,6 @@
 # Third-party notices and distribution scope
 
-Board project code uses Apache-2.0, as declared in the workspace manifests; the
+This project is Apache-2.0, as declared in the workspace manifests; the
 complete text is in `LICENSE`. This does not relicense third-party code or
 establish rights to artwork whose origin has not been documented.
 

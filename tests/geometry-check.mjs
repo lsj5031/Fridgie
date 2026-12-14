@@ -26,7 +26,7 @@ import vm from "node:vm";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
-const src = fs.readFileSync(process.argv[2] || new URL("../public/board-board.html", import.meta.url), "utf8");
+const src = fs.readFileSync(process.argv[2] || new URL("../public/board.html", import.meta.url), "utf8");
 const shader = src.match(/const NOTE_VERT = `([\s\S]*?)`;/)[1];
 const deformation = shader.slice(shader.indexOf("  vec2 p ="), shader.indexOf("  // Place the note"));
 const normalized = deformation.replace(/\/\/[^\n]*/g, "").replace(/\s+/g, "");

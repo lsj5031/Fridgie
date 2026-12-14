@@ -1,15 +1,10 @@
-Fridgie includes source adapted from Board
-https://github.com/lsj5031/Board
-Reference commit: 3fb4a6830e159d130d6d3eb15f6aba8008400864
-Licensed under the Apache License, Version 2.0 (see LICENSE).
+Fridgie
+Copyright 2026 Leo (Shijun) Liu
 
-public/board-board.html retains the original WebGL2 renderer, mesh, shaders,
-paper texture painting, hit testing, dragging, curling and animation logic.
-Fridgie adds public/board-bridge.js, a same-origin browser host adapter, mobile
-review curl control and DOM-card texture upload. In review mode only, the context
-has alpha and the desktop background is cleared to reveal the paper stack.
-Original source is unchanged in the read-only reference.
-shared/model.ts adapts Board model.rs title shortcuts, colors, placement and
-resting rotation. public/BOARD_THIRD_PARTY_NOTICES.md retains upstream notices.
-tests/board-board.test.mjs and tests/board-geometry-check.mjs retain the
-upstream regression checks, with target paths changed to the Fridgie renderer.
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Fridgie bundles and adapts third-party material, including the pinned copy of
+nsh-core, consulted shader and interaction code, bundled fonts and image
+assets. The notices, upstream terms and provenance notes for that material are
+listed in public/THIRD_PARTY_NOTICES.md and must be retained in any
+redistribution.

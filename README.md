@@ -77,7 +77,7 @@ discovery, coordinates stay within 8–6000, and purge requires Trash plus
 
 ## Use the board
 
-Desktop keeps the actual Board WebGL2 free board: drag the middle to place a
+Desktop keeps the WebGL2 free board: drag the middle to place a
 card, pull an edge inward to complete, release early to cancel. Only the final
 position is stored. Open Cards for accessible card actions and explicit Tidy.
 
@@ -197,10 +197,10 @@ compared with official Wrangler on Mac. See
 ## Data and deployment template
 
 See [`docs/data-and-deployment.md`](docs/data-and-deployment.md) for versioning,
-backups, repeatable Board migration, import constraints and separate deployment
+backups, repeatable board migration, import constraints and separate deployment
 identities. `wrangler.json` is a template, not a deployment already performed.
 
-Board remains unchanged. Pinned source:
-`3fb4a6830e159d130d6d3eb15f6aba8008400864` (Apache-2.0).
-See [NOTICE](NOTICE), [LICENSE](LICENSE) and the [crosswalk](docs/reference-inventory.md).
+Licensing: [LICENSE](LICENSE) (Apache-2.0), [NOTICE](NOTICE) and
+[public/THIRD_PARTY_NOTICES.md](public/THIRD_PARTY_NOTICES.md) for bundled
+third-party material. Design notes: [docs/reference-inventory.md](docs/reference-inventory.md).
 Full accepted scope: [PLAN.md](PLAN.md).

@@ -9,7 +9,7 @@ self.addEventListener("install", (event) => {
     const assets = await response.json();
     if (!Array.isArray(assets) || assets.some((file) => typeof file !== "string" || !file.startsWith("/assets/") || file.includes(".."))) throw new Error("Invalid offline asset inventory");
     const cache = await caches.open(CACHE);
-    await cache.addAll(["/", "/icon.svg", "/apple-touch-icon-180.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/board-board.html", "/board-board.html?review", "/board-bridge.js", ...assets]);
+    await cache.addAll(["/", "/icon.svg", "/apple-touch-icon-180.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/board.html", "/board.html?review", "/board-bridge.js", ...assets]);
   })());
   self.skipWaiting();
 });
