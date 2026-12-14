@@ -1,5 +1,7 @@
 # Fridgie
 
+[![CI](https://github.com/lsj5031/Fridgie/actions/workflows/ci.yml/badge.svg)](https://github.com/lsj5031/Fridgie/actions/workflows/ci.yml)
+
 A shared household fridge board: one deployment, one board, one shared key.
 
 Solid 2 PWA + Cloudflare Worker + one SQLite Durable Object + `fridgie` CLI.
