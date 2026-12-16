@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f1efe9">
+  <title>Fridgie — the fridge note, shared</title>
+  <meta name="description" content="Fridgie is a shared household paper board: leave a note once, see it everywhere, and peel it done when it’s handled.">
+  <meta property="og:title" content="Fridgie — the fridge note, shared">
+  <meta property="og:description" content="A shared household paper board. One shared key, desktop and phone, offline-ready. Watch the 20-second cut.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lsj5031.github.io/Fridgie/">
+  <meta property="og:image" content="https://lsj5031.github.io/Fridgie/fridgie-promo-poster.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="page">
+    <header class="site-head">
+      <a class="brand" href="./" aria-label="Fridgie home">Fridgie<span class="brand-dot" aria-hidden="true">•</span></a>
+      <nav aria-label="Page sections">
+        <a href="#watch">Watch</a>
+        <a href="#inside">Inside</a>
+        <a href="https://github.com/lsj5031/Fridgie">GitHub</a>
+      </nav>
+      <a class="button primary small" href="https://fridgie.liu.nz">Open Fridgie</a>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="kicker">Shared notes for the house</p>
+          <h1 id="hero-title">The fridge note, <span class="underlined">shared.</span></h1>
+          <p class="lede">Leave a note once. Everyone in the house sees the same paper board. Peel it done when it’s handled.</p>
+          <div class="actions">
+            <a class="button primary" href="https://fridgie.liu.nz">Open the live board <span aria-hidden="true">↗</span></a>
+            <a class="button" href="#watch">Watch the 20-second cut</a>
+          </div>
+          <p class="fineprint">One shared board key. No sign-up, no accounts.</p>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="note note-front">
+            <span class="note-kicker">HOUSEHOLD · OPEN</span>
+            <strong>Get milk</strong>
+            <span>Oat milk, the big carton.</span>
+            <i class="note-foot">FRIDGIE · SHARED</i>
+            <b class="fold"></b>
+          </div>
+          <div class="note note-back">
+            <span class="note-kicker">KITCHEN · OPEN</span>
+            <strong>Buy lemons</strong>
+            <span>Two, for the fish.</span>
+            <i class="note-foot">FRIDGIE · SHARED</i>
+          </div>
+        </div>
+      </section>
+
+      <section class="watch" id="watch" aria-labelledby="watch-title">
+        <div class="section-head">
+          <p class="kicker">The 20-second cut</p>
+          <h2 id="watch-title">From “Get milk” to done, in one peel.</h2>
+          <p class="section-lede">A real board peel, recorded inside Fridgie, sits beside the paper-board tour. The cut is silent; captions carry the on-screen words.</p>
+        </div>
+        <figure class="film">
+          <div class="film-frame">
+            <video width="1920" height="1080" controls playsinline preload="metadata" poster="fridgie-promo-poster.png" aria-label="Fridgie promotional video: a Get milk note is shared, peeled done, and the board fans out on every screen.">
+              <source src="fridgie-promo.mp4" type="video/mp4">
+              <track kind="captions" src="fridgie-promo.vtt" srclang="en" label="English">
+              Your browser cannot play this MP4. <a href="fridgie-promo.mp4">Download the cut</a>.
+            </video>
+          </div>
+          <figcaption>1920×1080 · 30 fps · 20 seconds. Vector paper notes and real app footage. <a href="fridgie-promo.mp4">Download the MP4</a>.</figcaption>
+        </figure>
+      </section>
+
+      <section class="inside" id="inside" aria-labelledby="inside-title">
+        <div class="section-head">
+          <p class="kicker">Inside the board</p>
+          <h2 id="inside-title">Paper on the desktop. A stack in your pocket.</h2>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <span class="feature-index">01</span>
+            <h3>A board you can arrange</h3>
+            <p>Drag paper notes to place them. Tidy board is the only thing that rearranges saved positions; Reset view and Centre sit beside it.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">02</span>
+            <h3>A peel that feels like paper</h3>
+            <p>Pull a card’s edge inward to complete it. Release early and it springs back. On the phone, swipe right to complete and left for the next card.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">03</span>
+            <h3>Shared, even offline</h3>
+            <p>One board key connects the household over WebSocket sync. Changes save on the device first and catch up when you’re back online.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">04</span>
+            <h3>A CLI for the quick jobs</h3>
+            <p>Add, list, complete, archive and recover cards from a terminal. An offline outbox keeps changes until the next sync.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="showcase" aria-labelledby="showcase-title">
+        <div class="showcase-copy">
+          <p class="kicker">The actual app</p>
+          <h2 id="showcase-title">Pending, Done, Archive and Trash — all readable.</h2>
+          <p>Every card opens into the same full reading view on desktop and phone: Mark complete, Return to pending, Edit, Archive or Move to Trash. Recovery is explicit, so nothing disappears by surprise.</p>
+          <ul class="checklist">
+            <li><span class="bullet" aria-hidden="true">•</span><span>Paper notes in cream, sand, sage, terracotta and slate.</span></li>
+            <li><span class="bullet" aria-hidden="true">•</span><span>Editor drafts stay recoverable after reload; conflicts keep the losing text.</span></li>
+            <li><span class="bullet" aria-hidden="true">•</span><span>Search all cards by title, body, <code>#short_id</code>, <code>+project</code> or <code>@context</code>.</span></li>
+            <li><span class="bullet" aria-hidden="true">•</span><span>Reduced motion skips the animated curls.</span></li>
+          </ul>
+        </div>
+        <figure class="app-shot">
+          <img src="board.jpg" width="1440" height="810" loading="lazy" decoding="async" alt="Fridgie’s live board on desktop, showing a Get milk note on a graph-paper board with Pending, Done and filter controls.">
+          <figcaption>The live board at <a href="https://fridgie.liu.nz">fridgie.liu.nz</a>, with a synthetic note.</figcaption>
+        </figure>
+      </section>
+
+      <section class="closing" aria-labelledby="closing-title">
+        <p class="kicker">Open the board</p>
+        <h2 id="closing-title">A little room for what matters.</h2>
+        <p>Open Fridgie on the web, add the PWA to your home screen, or keep the desktop board on a shared household key.</p>
+        <div class="actions center">
+          <a class="button primary" href="https://fridgie.liu.nz">Open Fridgie <span aria-hidden="true">↗</span></a>
+          <a class="button" href="https://github.com/lsj5031/Fridgie">Read the source</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <span>Fridgie <span aria-hidden="true">•</span> A shared household board</span>
+      <span><a href="https://github.com/lsj5031/Fridgie">Source</a> · <a href="https://github.com/lsj5031/Fridgie/blob/main/LICENSE">Apache-2.0</a> · Promo made with <a href="https://github.com/dmtrKovalenko/fframes">fframes</a></span>
+    </footer>
+  </div>
+</body>
+</html>
