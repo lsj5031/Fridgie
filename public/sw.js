@@ -1,5 +1,5 @@
 // Offline shell only. Never cache session exchange or API responses here.
-const CACHE = "fridgie-shell-v4";
+const CACHE = "fridgie-shell-v5";
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     // Initial HTML/JS loads before this worker controls the page. Precache the

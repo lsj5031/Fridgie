@@ -73,8 +73,11 @@ export class Board {
   private rows<T extends Record<string, SqlStorageValue> = Record<string, SqlStorageValue>>(sql: string, ...args: SqlStorageValue[]): T[] {
     return this.ctx.storage.sql.exec<T>(sql, ...args).toArray();
   }
+  private lastChangeSeq() {
+    return Number(this.rows("SELECT COALESCE(MAX(seq), 0) AS seq FROM changes")[0].seq);
+  }
   private snapshot() {
-    return { schema: 1, seq: Number(this.rows("SELECT COALESCE(MAX(seq), 0) AS seq FROM changes")[0].seq),
+    return { schema: 1, seq: this.lastChangeSeq(),
       eventSeq: this.lastEventSeq(),
       activity: this.rows("SELECT seq, data FROM activity ORDER BY seq DESC LIMIT 24").map((row) => ({ ...JSON.parse(String(row.data)), seq: Number(row.seq) } as ItemEvent)),
       purged: this.rows("SELECT id, rev FROM purged").map((row) => ({ id: String(row.id), rev: Number(row.rev) })),
@@ -94,7 +97,7 @@ export class Board {
     this.ctx.storage.sql.exec("DELETE FROM activity WHERE seq NOT IN (SELECT seq FROM activity ORDER BY seq DESC LIMIT 24)");
   }
   private broadcast() {
-    const message = JSON.stringify({ type: "changed", seq: this.snapshot().seq });
+    const message = JSON.stringify({ type: "changed", seq: this.lastChangeSeq() });
     for (const ws of this.ctx.getWebSockets()) {
       if (!this.validSocket(ws)) { ws.close(4001, "Session expired"); continue; }
       try { ws.send(message); } catch { ws.close(1011, "Reconnect"); }
@@ -207,9 +210,10 @@ export class Board {
         // unrelated writer that happens to reach the same revision number.
         const dependencyFailed = op.after && (!previous?.ok || previous.item?.id !== op.cardId ||
           previous.item.rev !== op.base || JSON.parse(String(predecessor!.payload)).cardId !== op.cardId);
+        const index = op.type === "create" ? Number(this.rows("SELECT COUNT(*) AS n FROM items")[0].n) : 0;
         const outcome: Outcome = dependencyFailed
           ? { ok: false, error: "predecessor-failed", draft: op, ...(record ? { item: JSON.parse(String(record.data)) as Card } : {}) }
-          : applyOperation(record ? JSON.parse(String(record.data)) : undefined, op, new Date().toISOString(), this.rows("SELECT COUNT(*) AS n FROM items")[0].n as number);
+          : applyOperation(record ? JSON.parse(String(record.data)) : undefined, op, new Date().toISOString(), index);
         if (outcome.ok && outcome.item && op.type === "create") {
           const used = new Set(this.snapshot().items.map((item) => item.short_id));
           let candidate = parseInt(outcome.item.short_id, 36);

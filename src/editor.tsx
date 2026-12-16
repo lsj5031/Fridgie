@@ -9,13 +9,14 @@ import { openDialog } from "./modal.ts";
 export const safeMarkdown = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: false }), { FORBID_TAGS: ["img", "iframe"], FORBID_ATTR: ["style"] });
 export function Editor(props: {
   card: Card | null; seed?: { title: string; body_md: string }; position?: { x: number; y: number };
-  recovery?: EditorDraft; initialPreview?: boolean; onClose: () => void; onAction: (action: string, cardId: string) => void;
+  recovery?: EditorDraft; initialPreview?: boolean; onClose: (createdId?: string) => void; onAction: (action: string, cardId: string) => void;
   onPreviewChange?: (value: boolean) => void;
 }) {
   const initial = untrack(() => props.card), recovered = untrack(() => props.recovery);
   const owner = crypto.randomUUID(), cardId = recovered?.cardId || initial?.id || crypto.randomUUID();
   let base = recovered?.base ?? initial?.rev ?? 0, after = recovered?.after;
-  let type: EditorDraft["type"] = recovered?.type || (initial ? "edit" : "create");
+  const initialType: EditorDraft["type"] = recovered?.type || (initial ? "edit" : "create");
+  let type = initialType;
   let generation = 0, saved = 0, writes: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const seed = untrack(() => props.seed);
@@ -95,16 +96,16 @@ export function Editor(props: {
       return true;
     });
   }
-  function closeDialog() {
+  function closeDialog(createdId?: string) {
     if (dialog.open) dialog.close();
-    props.onClose();
+    props.onClose(createdId);
   }
   async function close() {
     setClosing(true);
     try {
       if (generation > saved && invalidTitle()) { setLeave(true); return; }
       do { if (!await flush()) { setLeave(true); return; } } while (saved < generation);
-      closeDialog();
+      closeDialog(initialType === "create" && saved > 0 ? cardId : undefined);
     } catch { /* Keep failed dirty owner editable. */ }
     finally { setClosing(false); }
   }

@@ -1,5 +1,4 @@
 import { createSignal, createEffect, onSettled, Show } from "solid-js";
-import QRCode from "qrcode";
 import { openDialog } from "./modal.ts";
 
 export function Sharing(props: { onClose: () => void; login: (key: string) => Promise<void> }) {
@@ -20,7 +19,10 @@ export function Sharing(props: { onClose: () => void; login: (key: string) => Pr
   createEffect(() => key(), (value) => {
     const version = ++qrVersion;
     setQr("");
-    if (value) void QRCode.toDataURL(`${location.origin}/#key=${encodeURIComponent(value)}`, { margin: 1, width: 240 })
+    if (value) void import("qrcode")
+      .then(({ default: QRCode }) => version === qrVersion
+        ? QRCode.toDataURL(`${location.origin}/#key=${encodeURIComponent(value)}`, { margin: 1, width: 240 })
+        : "")
       .then((url) => { if (version === qrVersion) setQr(url); })
       .catch(() => { if (version === qrVersion) setError("Could not make the QR code. Try entering the key again."); });
   });

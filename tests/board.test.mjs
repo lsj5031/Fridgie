@@ -20,6 +20,8 @@ test("camera IPC publishes final input state without relying on animation frames
   let connected = true;
   const c = vm.createContext({
     board,
+    frame() {},
+    requestAnimationFrame() { return 1; },
     queueMicrotask(fn) { microtasks.push(fn); },
     post(message) {
       if (!connected) return false;
@@ -53,6 +55,31 @@ test("camera IPC publishes final input state without relying on animation frames
   c.wake();
   flush();
   assert.equal(messages.at(-1).zoom, 2, "failed publication must be retried");
+});
+
+test("the renderer stops on an idle board and wakes for input and animation", () => {
+  const callbacks = [];
+  let draws = 0;
+  const board = { notes: new Map(), ripples: [], particles: [] };
+  const c = vm.createContext({ board, REDUCED_MOTION: false,
+    requestAnimationFrame(fn) { callbacks.push(fn); return callbacks.length; },
+    updateHud() {}, draw() { draws++; }, step() { board.ripples.pop(); }, queueMicrotask() {},
+  });
+  vm.runInContext(html.slice(html.indexOf('let publishedCamera = ""'), html.indexOf("function noteState(")), c);
+  vm.runInContext(html.slice(html.indexOf("function needsFrame("), html.indexOf("// Canvas text is baked")), c);
+  callbacks.shift()(16);
+  assert.equal(draws, 1);
+  assert.equal(callbacks.length, 0, "no frame callbacks while settled");
+
+  board.ripples.push({}, {});
+  c.wake();
+  c.wake();
+  assert.equal(callbacks.length, 1, "input bursts share one callback");
+  callbacks.shift()(1000);
+  assert.equal(callbacks.length, 1, "an active animation requests another frame");
+  callbacks.shift()(1016);
+  assert.equal(draws, 3);
+  assert.equal(callbacks.length, 0);
 });
 
 test("Markdown excerpts retain block boundaries and list separators", () => {
@@ -224,6 +251,42 @@ test("sync, completion refresh and resize preserve placement; tidy alone rearran
   c.dispatch({ type: "reflow" });
   assert.equal(reflows, 1); assert.equal(messages[0].type, "layout_notes");
 });
+test("saving a desktop card reveals it without reflowing saved positions", () => {
+  const host = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+  const existing = { id: "existing", pos_x: 96, pos_y: 96 };
+  const created = { id: "new", pos_x: 912, pos_y: 624, rotation: 0.1 };
+  let items = [existing], revealId = created.id, selectedId = null;
+  const board = { notes: new Map(), pan: { x: 0, y: 0 }, zoom: 1.25, viewW: 800, viewH: 480 };
+  const c = vm.createContext({ NOTE: 240, MARGIN: 24, TOP_MARGIN: 74, board, frame: {},
+    wake() {}, updateEmpty() {},
+    upsert(item) { board.notes.set(item.id, { id: item.id, targetX: item.pos_x, targetY: item.pos_y, rotation: item.rotation }); },
+    isReview: () => false, isList: () => false, filtered: () => items, filter: () => "open", query: () => "",
+    cardsById: () => new Map(items.map(item => [item.id, item])),
+    selected: () => selectedId, setSelected: id => { selectedId = id; },
+    revealNewCard: () => revealId, setRevealNewCard: id => { revealId = id; },
+  });
+  vm.runInContext(html.slice(html.indexOf("function visibleRect("), html.indexOf("function overlapsExisting(")), c);
+  vm.runInContext(html.slice(html.indexOf("function parseMessage("), html.indexOf("function centerOn(")), c);
+  vm.runInContext(host.slice(host.indexOf("function syncBoard("), host.indexOf("async function captureCard(")), c);
+  c.send = message => c.dispatch(message);
+
+  c.syncBoard(); // The local save callback can run before the board snapshot updates.
+  assert.deepEqual(board.pan, { x: 0, y: 0 });
+  items = [existing, created];
+  c.syncBoard();
+  assert.ok(c.fullyVisible(board.notes.get(created.id)), "the saved card is in view without Tidy");
+  assert.equal(board.selectedId, created.id);
+  assert.equal(board.zoom, 1.25);
+  for (const item of items) {
+    const note = board.notes.get(item.id);
+    assert.deepEqual([note.targetX, note.targetY], [item.pos_x, item.pos_y]);
+  }
+
+  board.pan.x = 0; // A later sync must not undo the user's pan.
+  c.syncBoard();
+  assert.equal(board.pan.x, 0);
+});
+
 test("production shader settles flat at every edge and preserves ordinary peels", () => {
   execFileSync(process.execPath, [fileURLToPath(new URL("./board-geometry-check.mjs", import.meta.url))], {
     stdio: "pipe",

@@ -33,6 +33,7 @@ function App() {
   const [review, setReview] = createSignal<Review>(startReview([]));
   const [editing, setEditing] = createSignal<{ card: Card | null; seed?: { title: string; body_md: string }; position?: { x: number; y: number }; recovery?: EditorDraft; preview?: boolean } | null>(null);
   const [selected, setSelected] = createSignal<string | null>(preferences.selected);
+  const [revealNewCard, setRevealNewCard] = createSignal<string | null>(null);
   const [preview, setPreview] = createSignal(preferences.preview);
   const [indexOpen, setIndexOpen] = createSignal(preferences.indexOpen);
   const [activityOpen, setActivityOpen] = createSignal(preferences.activityOpen);
@@ -127,7 +128,18 @@ function App() {
       send({ type: "sync", items: card ? [{ ...card, pos_x: 0, pos_y: 0, rot_deg: 0 }] : [], filter_label: "Review" });
       send({ type: "viewport", pan_x: -12, pan_y: -12, zoom: frame.clientWidth / 264 });
       setTimeout(() => void captureCard(), 0);
-    } else send({ type: "sync", items: filtered(), filter_label: filter() === "open" && !query() ? "Open" : query() ? "Search" : filter(), selected_id: selected() });
+    } else if (!isList()) {
+      const items = filtered(), id = revealNewCard();
+      send({ type: "sync", items, filter_label: filter() === "open" && !query() ? "Open" : query() ? "Search" : filter(), selected_id: selected() });
+      // The local save can finish before the new card reaches this snapshot.
+      if (id && cardsById().has(id)) {
+        setRevealNewCard(null);
+        if (items.some((card) => card.id === id)) {
+          setSelected(id);
+          send({ type: "select", id });
+        }
+      }
+    }
   }
   async function captureCard() {
     if (!cardElement || !top() || !isReview() || tearing()) return;
@@ -144,7 +156,7 @@ function App() {
     const ids = untrack(() => pending().map((card) => card.id));
     setReview((current) => reconcileReview(current, ids));
   });
-  createEffect(() => ({ items: filtered(), mode: isReview(), top: top()?.id }), () => syncBoard());
+  createEffect(() => ({ items: filtered(), mode: isReview(), top: top()?.id, reveal: revealNewCard() }), () => syncBoard());
   async function login(value: string) {
     const response = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: value }) });
     if (!response.ok) throw new Error(response.status === 429 ? "Too many attempts. Try in a minute." : "Could not unlock this board.");
@@ -608,7 +620,10 @@ function App() {
       returnFocus={returnDetailFocus} feedback={feedback()}
       onClose={() => setDetailId(null)} onEdit={() => { setDetailFocusEdit(true); openEditor(card(), undefined, true); }}
       onStatus={(value) => status(card(), value)} />}</Show>
-    <Show when={editing()}>{(editor) => <Editor card={editor().card} seed={editor().seed} position={editor().position} recovery={editor().recovery} initialPreview={editor().preview ?? preview()} onPreviewChange={setPreview} onClose={() => setEditing(null)} onAction={(name, id) => void action(name, id).catch((error) => setError(String(error)))} />}</Show>
+    <Show when={editing()}>{(editor) => <Editor card={editor().card} seed={editor().seed} position={editor().position} recovery={editor().recovery} initialPreview={editor().preview ?? preview()} onPreviewChange={setPreview} onClose={(createdId) => {
+      setEditing(null);
+      if (createdId && !isReview() && !isList()) setRevealNewCard(createdId);
+    }} onAction={(name, id) => void action(name, id).catch((error) => setError(String(error)))} />}</Show>
     <Show when={share()}><Sharing onClose={() => setShare(false)} login={login} /></Show>
   </>;
 }

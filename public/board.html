@@ -549,16 +549,11 @@ const board = {
   ripples: [],
   particles: [],
   time: 0,
-  frames: 0,
-  fpsWindow: performance.now(),
-  fps: 0,
   hoverId: null,
   selectedId: null,
   drag: null,
-  cameraTarget: null,
   filterLabel: "",
   synced: false,
-  dirty: true,
 };
 
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -588,6 +583,7 @@ function updateHud() {
 }
 
 let publishedCamera = "";
+let frameRequest;
 function publishCamera() {
   const { x: pan_x, y: pan_y } = board.pan;
   const zoom = board.zoom;
@@ -599,7 +595,7 @@ function publishCamera() {
 
 /// Ask for another frame after input, updates, resize or a camera change.
 function wake() {
-  board.dirty = true;
+  frameRequest ??= requestAnimationFrame(frame);
   // Some input handlers wake before changing the camera. Publish after the
   // handler finishes, even if hiding the native view suspends animation frames.
   queueMicrotask(publishCamera);
@@ -1851,7 +1847,7 @@ function isVisible(note) {
 /// True when anything visible is still moving. A settled board skips both the
 /// simulation and the draw pass until input or a host update wakes it.
 function needsFrame() {
-  if (board.dirty || board.drag) return true;
+  if (board.drag) return true;
   if (REDUCED_MOTION) return false;
   if (board.particles.length || board.ripples.length) return true;
   for (const note of board.notes.values()) {
@@ -1867,25 +1863,17 @@ function needsFrame() {
   return false;
 }
 
-let last = performance.now();
+let last;
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = last === undefined ? 1 / 60 : Math.min(0.05, (now - last) / 1000);
   last = now;
   updateHud();
-  if (needsFrame()) {
-    board.frames++;
-    step(dt);
-    draw();
-    board.dirty = false;
-  }
-  if (now - board.fpsWindow > 1000) {
-    board.fps = Math.round((board.frames * 1000) / (now - board.fpsWindow));
-    board.frames = 0;
-    board.fpsWindow = now;
-  }
-  requestAnimationFrame(frame);
+  step(dt);
+  draw();
+  frameRequest = needsFrame() ? requestAnimationFrame(frame) : undefined;
+  if (frameRequest === undefined) last = undefined;
 }
-requestAnimationFrame(frame);
+frameRequest = requestAnimationFrame(frame);
 
 // Canvas text is baked into note textures, so repaint once the bundled faces
 // are available rather than leaving the first cards in a fallback face.
@@ -2061,7 +2049,6 @@ window.Board = {
   selected() { return board.selectedId; },
   stats() {
     return {
-      fps: board.fps,
       notes: board.notes.size,
       zoom: board.zoom,
       pan: { x: Math.round(board.pan.x), y: Math.round(board.pan.y) },
