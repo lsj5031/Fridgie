@@ -6,10 +6,12 @@ A shared household fridge board: one deployment, one board, one shared key.
 
 Solid 2 PWA + Cloudflare Worker + one SQLite Durable Object + `fridgie` CLI.
 
-Implemented locally: paper board, mobile review, editor, authenticated Worker/SQLite
+Implemented: paper board, mobile review, editor, authenticated Worker/SQLite
 Durable Object, WebSocket sync, IndexedDB cache/outbox, offline PWA shell and Node
-CLI. No cloud deployment or publishing. Remaining parity/verification is tracked in
-[`docs/STATUS.md`](docs/STATUS.md) and [`docs/acceptance.csv`](docs/acceptance.csv).
+CLI. Live at [fridgie.liu.nz](https://fridgie.liu.nz); the landing page and promo
+video are on [GitHub Pages](https://lsj5031.github.io/Fridgie/). Remaining
+parity/verification is tracked in [`docs/STATUS.md`](docs/STATUS.md) and
+[`docs/acceptance.csv`](docs/acceptance.csv).
 
 ## Run on this Mac
 
@@ -17,7 +19,7 @@ Node 22.12+ (Node 26 used here), npm and a local WebGL2 browser. Solid **2.0.0-r
 and its compatible prerelease compiler are pinned in the lockfile.
 
 ```sh
-cd ~/Code/fridgie-implementation
+cd /path/to/Fridgie
 npm ci --no-audit --no-fund
 npm run build
 node cli/fridgie.mjs init --dir .fixtures/local
@@ -196,11 +198,14 @@ The runtime fixture was copied to `claw` and exercised under celld 0.6.2, then
 compared with official Wrangler on Mac. See
 [`runtime-comparison.md`](docs/artifacts/runtime-comparison.md).
 
-## Data and deployment template
+## Data and deployment
 
-See [`docs/data-and-deployment.md`](docs/data-and-deployment.md) for versioning,
+Live at [fridgie.liu.nz](https://fridgie.liu.nz). See
+[`docs/data-and-deployment.md`](docs/data-and-deployment.md) for versioning,
 backups, repeatable board migration, import constraints and separate deployment
-identities. `wrangler.json` is a template, not a deployment already performed.
+identities. `cloudflare.config.ts` holds the Worker bindings, custom domain and
+one SQLite Durable Object; after `npx cf auth login`, `npm run build && npm run
+deploy` publishes it. `wrangler.json` remains the local template.
 
 Licensing: [LICENSE](LICENSE) (Apache-2.0), [NOTICE](NOTICE) and
 [public/THIRD_PARTY_NOTICES.md](public/THIRD_PARTY_NOTICES.md) for bundled
