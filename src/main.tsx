@@ -131,12 +131,14 @@ function App() {
     } else if (!isList()) {
       const items = filtered(), id = revealNewCard();
       send({ type: "sync", items, filter_label: filter() === "open" && !query() ? "Open" : query() ? "Search" : filter(), selected_id: selected() });
-      // The local save can finish before the new card reaches this snapshot.
+      // Place the new card in a free slot on screen rather than panning the
+      // camera to wherever its default position happened to be, which would
+      // hide the rest of the board the user was looking at.
       if (id && cardsById().has(id)) {
         setRevealNewCard(null);
         if (items.some((card) => card.id === id)) {
           setSelected(id);
-          send({ type: "select", id });
+          send({ type: "reveal", id });
         }
       }
     }

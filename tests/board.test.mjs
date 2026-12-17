@@ -251,40 +251,82 @@ test("sync, completion refresh and resize preserve placement; tidy alone rearran
   c.dispatch({ type: "reflow" });
   assert.equal(reflows, 1); assert.equal(messages[0].type, "layout_notes");
 });
-test("saving a desktop card reveals it without reflowing saved positions", () => {
+test("saving a desktop card places it on screen without reflowing saved positions", () => {
   const host = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
   const existing = { id: "existing", pos_x: 96, pos_y: 96 };
-  const created = { id: "new", pos_x: 912, pos_y: 624, rotation: 0.1 };
+  // The default slot for a card created on a full board sits below the fold.
+  const created = { id: "new", pos_x: 96, pos_y: 1152, rotation: 0.1 };
   let items = [existing], revealId = created.id, selectedId = null;
-  const board = { notes: new Map(), pan: { x: 0, y: 0 }, zoom: 1.25, viewW: 800, viewH: 480 };
-  const c = vm.createContext({ NOTE: 240, MARGIN: 24, TOP_MARGIN: 74, board, frame: {},
-    wake() {}, updateEmpty() {},
+  const board = { notes: new Map(), pan: { x: 0, y: 0 }, zoom: 1, viewW: 800, viewH: 480 };
+  const moved = [];
+  const c = vm.createContext({ NOTE: 240, MARGIN: 24, TOP_MARGIN: 74, GAP: 24, CELL: 264, board, frame: {},
+    clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)),
+    wake() {}, updateEmpty() {}, post(message) { moved.push(message); },
     upsert(item) { board.notes.set(item.id, { id: item.id, targetX: item.pos_x, targetY: item.pos_y, rotation: item.rotation }); },
     isReview: () => false, isList: () => false, filtered: () => items, filter: () => "open", query: () => "",
     cardsById: () => new Map(items.map(item => [item.id, item])),
     selected: () => selectedId, setSelected: id => { selectedId = id; },
     revealNewCard: () => revealId, setRevealNewCard: id => { revealId = id; },
   });
-  vm.runInContext(html.slice(html.indexOf("function visibleRect("), html.indexOf("function overlapsExisting(")), c);
+  vm.runInContext(html.slice(html.indexOf("function visibleRect("), html.indexOf("function reflow(")), c);
   vm.runInContext(html.slice(html.indexOf("function parseMessage("), html.indexOf("function centerOn(")), c);
   vm.runInContext(host.slice(host.indexOf("function syncBoard("), host.indexOf("async function captureCard(")), c);
-  c.send = message => c.dispatch(message);
+  const sent = [];
+  c.send = message => { sent.push(message); c.dispatch(message); };
 
   c.syncBoard(); // The local save callback can run before the board snapshot updates.
   assert.deepEqual(board.pan, { x: 0, y: 0 });
   items = [existing, created];
   c.syncBoard();
-  assert.ok(c.fullyVisible(board.notes.get(created.id)), "the saved card is in view without Tidy");
+  // The host asks the board to reveal and place the card, rather than selecting
+  // it: a far-off default position would otherwise pan the board out of view.
+  // Messages crossing out of the vm realm compare by value, not by prototype.
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.filter((message) => message.type === "reveal"))), [{ type: "reveal", id: created.id }]);
+  assert.equal(sent.some((message) => message.type === "select"), false);
   assert.equal(board.selectedId, created.id);
-  assert.equal(board.zoom, 1.25);
-  for (const item of items) {
-    const note = board.notes.get(item.id);
-    assert.deepEqual([note.targetX, note.targetY], [item.pos_x, item.pos_y]);
-  }
+  // Placement moves the card onto the visible grid; nothing else is rearranged.
+  const placed = board.notes.get(created.id);
+  assert.ok(c.fullyVisible(placed), "the saved card is within the view");
+  assert.equal(board.zoom, 1);
+  assert.deepEqual([board.notes.get(existing.id).targetX, board.notes.get(existing.id).targetY], [existing.pos_x, existing.pos_y]);
 
-  board.pan.x = 0; // A later sync must not undo the user's pan.
-  c.syncBoard();
-  assert.equal(board.pan.x, 0);
+  const pan = JSON.stringify(board.pan);
+  c.syncBoard(); // A later sync must not move the card or the camera again.
+  assert.equal(JSON.stringify(board.pan), pan);
+  assert.equal(revealId, null);
+});
+
+test("a pan past the origin cannot propose an out-of-range placement", () => {
+  // freeSlot starts from the camera; a negative pan used to produce negative
+  // coordinates, which the model rejects (8..6000), stranding the new card.
+  const board = { notes: new Map([["a", { id: "a", targetX: 96, targetY: 96, rotation: 0 }]]),
+    pan: { x: -96, y: -326 }, zoom: 1, viewW: 800, viewH: 480 };
+  const c = vm.createContext({ NOTE: 240, MARGIN: 24, TOP_MARGIN: 74, GAP: 24, CELL: 264, board,
+    clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)) });
+  vm.runInContext(html.slice(html.indexOf("function visibleRect("), html.indexOf("function scrollIntoView(")), c);
+  const slot = c.freeSlot("new");
+  for (const value of [slot.x, slot.y]) {
+    assert.ok(Number.isFinite(value) && value >= 8 && value <= 6000, `slot ${slot.x},${slot.y} is inside the board's valid range`);
+  }
+});
+
+test("the nearest free slot is chosen, not the first gap from a corner", () => {
+  // A view whose top row is full must place the card in the nearby gap rather
+  // than jumping to an empty row far from where the user is looking.
+  const notes = new Map();
+  // Fill every visible row except one cell in the row nearest the centre.
+  for (let row = 0; row < 3; row++) {
+    for (let column = 0; column < 3; column++) {
+      if (row === 1 && column === 1) continue;
+      notes.set(`n-${row}-${column}`, { id: `n-${row}-${column}`, targetX: 24 + column * 264, targetY: 74 + row * 264, rotation: 0 });
+    }
+  }
+  const board = { notes, pan: { x: 0, y: 0 }, zoom: 1, viewW: 800, viewH: 480 };
+  const c = vm.createContext({ NOTE: 240, MARGIN: 24, TOP_MARGIN: 74, GAP: 24, CELL: 264, board,
+    clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)) });
+  vm.runInContext(html.slice(html.indexOf("function visibleRect("), html.indexOf("function scrollIntoView(")), c);
+  const slot = c.freeSlot("new");
+  assert.deepEqual([slot.x, slot.y], [24 + 264, 74 + 264], "the gap nearest the view centre");
 });
 
 test("production shader settles flat at every edge and preserves ordinary peels", () => {

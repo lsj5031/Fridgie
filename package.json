@@ -26,6 +26,7 @@
     "test:mobile": "node scripts/verify-mobile.mjs",
     "test:swipe-body": "node scripts/verify-swipe-body.mjs",
     "test:interactions": "node scripts/verify-interactions.mjs",
+    "test:reveal": "node scripts/verify-reveal.mjs",
     "deploy": "cf deploy"
   },
   "dependencies": {

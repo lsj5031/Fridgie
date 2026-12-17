@@ -1088,8 +1088,8 @@ function fullyVisible(note) {
   );
 }
 
-/// First grid cell nothing else occupies, growing rows below the fold when
-/// the visible grid is already full.
+/// Nearest free grid cell to the middle of the view, so placing a card nudges
+/// the camera at most a cell instead of jumping to a distant empty row.
 function freeSlot(ignoreId) {
   const taken = [...board.notes.values()].filter((note) => note.id !== ignoreId && !note.dying);
   const overlaps = (x, y) =>
@@ -1097,16 +1097,32 @@ function freeSlot(ignoreId) {
       (note) =>
         Math.abs(note.targetX - x) < CELL * 0.5 && Math.abs(note.targetY - y) < CELL * 0.5,
     );
-  const columns = gridColumns();
-  const rows = Math.max(gridRows(), Math.ceil((taken.length + 1) / columns) + 1);
-  for (let row = 0; row < rows; row++) {
+  // Stored positions must stay inside the board's valid range (8..6000), so a
+  // camera panned past the origin cannot propose a slot the move would reject.
+  const slot = (x, y) => ({ x: clamp(x, 8, 6000), y: clamp(y, 8, 6000) });
+  const rect = visibleRect();
+  const centreX = rect.x + rect.w / 2, centreY = rect.y + rect.h / 2;
+  const columns = gridColumns(), rows = gridRows();
+  let best, bestDistance = Infinity;
+  // One ring beyond the visible grid: a full viewport still finds the closest
+  // space rather than the first gap from an arbitrary corner.
+  for (let row = -1; row <= rows; row++) {
+    for (let column = -1; column <= columns; column++) {
+      const { x, y } = slot(board.pan.x + MARGIN + column * CELL, board.pan.y + TOP_MARGIN + row * CELL);
+      if (overlaps(x, y)) continue;
+      const distance = (x + NOTE / 2 - centreX) ** 2 + (y + NOTE / 2 - centreY) ** 2;
+      if (distance < bestDistance) { bestDistance = distance; best = { x, y }; }
+    }
+  }
+  if (best) return best;
+  // The whole neighbourhood is full: grow rows below the fold.
+  for (let row = rows + 1; row < rows + 20; row++) {
     for (let column = 0; column < columns; column++) {
-      const x = board.pan.x + MARGIN + column * CELL;
-      const y = board.pan.y + TOP_MARGIN + row * CELL;
+      const { x, y } = slot(board.pan.x + MARGIN + column * CELL, board.pan.y + TOP_MARGIN + row * CELL);
       if (!overlaps(x, y)) return { x, y };
     }
   }
-  return { x: board.pan.x + MARGIN, y: board.pan.y + TOP_MARGIN + rows * CELL };
+  return slot(board.pan.x + MARGIN, board.pan.y + TOP_MARGIN + (rows + 20) * CELL);
 }
 
 function scrollIntoView(note) {
@@ -1980,6 +1996,17 @@ function dispatch(raw) {
     }
     case "focus": {
       if (message.id) centerOn(board.notes.get(message.id));
+      break;
+    }
+    case "reveal": {
+      // A card saved from the host: put it in a free slot already on screen so
+      // the board around it stays where the user was looking. Only a card that
+      // cannot be placed on screen moves the camera.
+      const note = board.notes.get(message.id);
+      if (!note) break;
+      board.selectedId = note.id;
+      placeNewNote(note);
+      wake();
       break;
     }
     case "camera": {
