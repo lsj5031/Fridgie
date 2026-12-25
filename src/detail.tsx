@@ -28,13 +28,17 @@ export function CardDetail(props: {
     (props.focusEdit && !props.card.deleted_at ? edit : closeButton).focus();
     return release;
   });
-  return <dialog ref={(el) => { dialog = el; }} class="modal card-detail paper" aria-label="Card details"
+  return <dialog ref={(el) => { dialog = el; }} class="modal card-detail paper" data-color={props.card.color} aria-label="Card details"
     onCancel={(event) => { event.preventDefault(); finish(); }}>
     <div class="detail-toolbar"><span>{props.card.deleted_at ? "Trash" : props.card.status === "open" ? "Pending" : props.card.status === "done" ? "Done" : "Archive"} · #{props.card.short_id}</span>
       <button ref={(el) => { closeButton = el; }} aria-label="Close details" onClick={finish}>Close</button></div>
     <h1>{props.card.title}</h1>
     <div class="markdown detail-reading" innerHTML={safeMarkdown(props.card.body_md)} />
-    <p class="hint">{[...props.card.projects.map((tag) => `+${tag}`), ...props.card.contexts.map((tag) => `@${tag}`)].join(" ")}</p>
+    <p class="hint detail-facts">
+      <span class="detail-tags">{props.card.projects.map((tag) => `+${tag}`).join(" ")}</span>
+      <span class="detail-tags">{props.card.contexts.map((tag) => `@${tag}`).join(" ")}</span>
+      <span class="detail-tags">Left {new Date(props.card.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+    </p>
     <div class="detail-actions">
       <button class="primary" aria-disabled={props.busy ? "true" : undefined} onClick={() => void status(props.card.deleted_at ? "restore" : props.card.status === "open" ? "done" : "open")}>{cardAction(props.card)}</button>
       <Show when={!props.card.deleted_at}>

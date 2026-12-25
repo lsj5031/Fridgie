@@ -1,4 +1,4 @@
-import { createSignal, createMemo, createEffect, onSettled, untrack, For, Show } from "solid-js";
+import { createSignal, createMemo, createEffect, onSettled, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { toPng } from "html-to-image";
 import { titleSyntax, matchesCard, matchesPalette, type Card, type Operation } from "../shared/model.ts";
@@ -7,7 +7,7 @@ import { Editor, safeMarkdown } from "./editor.tsx";
 import { CardDetail, cardAction } from "./detail.tsx";
 import { Sharing } from "./sharing.tsx";
 import { keyboardAction } from "./keyboard.ts";
-import { readPreferences, writePreferences } from "./preferences.ts";
+import { readPreferences, writePreferences, sortedCards, sortOptions, type CardSort } from "./preferences.ts";
 import { startReview, reviewStep, reconcileReview, gesturePhase, type Review } from "./review.ts";
 import "./style.css";
 
@@ -19,6 +19,9 @@ type UndoAction = { review: Review; label: string; buttonLabel: string } & (
   { kind: "later" } | { kind: "card"; card: Card; expected: number; after: string; inverse: "restore" | "delete" | "status" }
 );
 const boardName = import.meta.env.VITE_BOARD_NAME || "Fridgie";
+const plainPreview = (text: string) => text
+  .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+  .replace(/(\*\*|__|\*|_|`|~~)/g, "").replace(/^\s{0,3}(#{1,6}|[-*+])\s+/, "").split("\n", 1)[0].trim();
 
 function App() {
   const preferences = readPreferences();
@@ -28,6 +31,8 @@ function App() {
   const [loadedRemote, setLoadedRemote] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const [searchAll, setSearchAll] = createSignal(false);
+  const [stack, setStack] = createSignal(false);
+  const [sort, setSort] = createSignal(preferences.sort);
   const [filter, setFilter] = createSignal(preferences.filter);
   const [mobile, setMobile] = createSignal(matchMedia("(max-width: 700px)").matches);
   const [review, setReview] = createSignal<Review>(startReview([]));
@@ -80,10 +85,10 @@ function App() {
       scope === "trash" ? cards().length - live.length : scope === "all" ? live.length :
       live.filter((card) => scope === "notes" ? card.status === "open" && (card.kind === "note" || Boolean(card.body_md.trim())) : card.status === scope).length]));
   });
-  createEffect(() => ({ filter: filter(), selected: selected(), preview: preview(), indexOpen: indexOpen(), activityOpen: activityOpen() }), writePreferences);
+  createEffect(() => ({ sort: sort(), filter: filter(), selected: selected(), preview: preview(), indexOpen: indexOpen(), activityOpen: activityOpen() }), writePreferences);
   const filtered = createMemo(() => {
     const q = query().toLowerCase();
-    return cards().filter((card) => {
+    const items = cards().filter((card) => {
       const scope = filter();
       const included = scope === "trash" ? Boolean(card.deleted_at) : !card.deleted_at && (
         scope === "all" || card.status === scope ||
@@ -92,6 +97,7 @@ function App() {
         scope.startsWith("context:") && card.status === "open" && card.contexts.includes(scope.slice(8)));
       return globalSearch() ? !card.deleted_at && matchesPalette(card, q) : included && matchesCard(card, q);
     });
+    return mobile() ? sortedCards(items, sort()) : items;
   });
   const tagFilters = createMemo(() => {
     const counts = new Map<string, number>();
@@ -103,7 +109,13 @@ function App() {
   });
   const pending = createMemo(() => filtered().filter((card) => card.status === "open" && !card.deleted_at));
   const top = createMemo(() => cards().find((card) => card.id === review().queue[0]));
-  const isReview = createMemo(() => mobile() && filter() === "open" && !globalSearch());
+  const isReview = createMemo(() => mobile() && stack() && filter() === "open" && !globalSearch());
+  const viewTitle = () => globalSearch() ? "Search results" : filter() === "open" ? "Pending" : filter() === "done" ? "Done" : filter() === "trash" ? "Trash" : filter() === "notes" ? "Notes" : filter() === "archived" ? "Archive" : filter().startsWith("project:") ? `+${filter().slice(8)}` : filter().startsWith("context:") ? `@${filter().slice(8)}` : "All cards";
+  function showList(scope: string) {
+    cancelGesture(); setStack(false); setSearchAll(false); setQuery(""); setSelected(null); setFilter(scope);
+    document.querySelectorAll<HTMLDetailsElement>(".more-filters,.app-more").forEach(menu => menu.open = false);
+    window.scrollTo(0, 0);
+  }
   const isList = createMemo(() => !isReview() && (mobile() || ["done", "trash"].includes(filter()) || globalSearch()));
   const ready = createMemo(() => hydrated() && (loadedRemote() || cards().length > 0 || network() !== "connecting" && network() !== "online"));
   createEffect(() => filter(), (scope) => { if (mobile() && scope !== "open") setIndexOpen(true); });
@@ -154,9 +166,8 @@ function App() {
       if (version === captureVersion && id === top()?.id) send({ type: "review_texture", id, dataURL });
     } catch { /* The original Board texture remains available if rasterization fails. */ }
   }
-  createEffect(() => pending().map((card) => card.id).join(","), () => {
-    const ids = untrack(() => pending().map((card) => card.id));
-    setReview((current) => reconcileReview(current, ids));
+  createEffect(() => ({ ids: pending().map(card => card.id), reviewing: isReview() }), ({ ids, reviewing }) => {
+    setReview(current => reviewing ? reconcileReview(current, ids) : startReview(ids));
   });
   createEffect(() => ({ items: filtered(), mode: isReview(), top: top()?.id, reveal: revealNewCard() }), () => syncBoard());
   async function login(value: string) {
@@ -336,8 +347,9 @@ function App() {
       if (["done", "archived", "trash", "all"].includes(filter())) setFilter("open");
       frame?.focus();
     }
-    if (name === "filters") document.querySelector<HTMLButtonElement>("nav button")?.focus();
+    if (name === "filters") document.querySelector<HTMLButtonElement>(".destinations button")?.focus();
     if (name.startsWith("filter-")) {
+      setStack(false);
       setSearchAll(false);
       const scopes = ["open", "done", "notes", ...tagFilters().map(([key]) => key)];
       const index = Math.max(0, scopes.indexOf(filter()));
@@ -417,6 +429,9 @@ function App() {
         }
       }
       if (textFocus) return;
+      if (isReview() && (event.key === "ArrowRight" || event.key === "ArrowLeft") && event.target instanceof Element && event.target.closest(".modes,.review-actions")) {
+        event.preventDefault(); void decide(event.key === "ArrowRight" ? "complete" : "later"); return;
+      }
       if (event.target instanceof Element && event.target.closest("a,button,summary,[role=button]")) return;
       if (event.key.toLowerCase() === "n") { event.preventDefault(); openEditor(null); }
       if (!isReview() && ["ArrowDown", "ArrowUp"].includes(event.key) && filtered().length) {
@@ -470,13 +485,17 @@ function App() {
     const initial = cardsById().get(id)!;
     // Keep the row, focus and open menu across optimistic writes and sync acks.
     const card = () => cardsById().get(id) || initial;
-    return <article class="index-row saved-card paper" data-id={id} onClick={(event) => {
+    const compact = () => mobile() && ["open", "done"].includes(filter()) && !globalSearch();
+    return <article class="index-row saved-card paper" data-color={card().color} data-compact={compact() ? "true" : undefined} data-status={card().status} data-id={id} onClick={(event) => {
       if (!interactiveTarget(event.target) && !(event.target as Element).closest("details") && window.getSelection()?.isCollapsed) openDetail(card());
     }}>
+      <Show when={mobile()}><div class="row-meta"><span>{card().priority ? `(${card().priority}) ` : ""}{card().kind === "note" ? "Note" : "Task"} {card().projects.map(p => `+${p}`).join(" ")}</span><span>{card().contexts.map(c => `@${c}`).join(" ") || `#${card().short_id}`}</span></div></Show>
       <button class="card-open" aria-current={selected() === id ? "true" : undefined} onClick={() => openDetail(card())}>{card().title}</button>
-      <div class="markdown card-excerpt" innerHTML={safeMarkdown(card().body_md)} />
+      <Show when={compact()} fallback={<div class="markdown card-excerpt" innerHTML={safeMarkdown(card().body_md)} />}>
+        <Show when={card().body_md}><div class="row-preview">{plainPreview(card().body_md)}</div></Show>
+      </Show>
       <div class="saved-card-actions">
-        <button class="primary" disabled={statusBusy() === id} onClick={() => void status(card(), card().deleted_at ? "restore" : card().status === "open" ? "done" : "open").catch((error) => setError(String(error)))}>{cardAction(card())}</button>
+        <button class="primary" aria-label={compact() ? cardAction(card()) : undefined} disabled={statusBusy() === id} onClick={() => void status(card(), card().deleted_at ? "restore" : card().status === "open" ? "done" : "open").catch((error) => setError(String(error)))}>{cardAction(card())}</button>
         <details class="card-more"><summary>More actions</summary><div>
           <Show when={!card().deleted_at} fallback={<>
             <button onClick={() => void purge(card()).catch((error) => setError(String(error)))}>{purgeConfirm() === id ? "Confirm delete forever" : "Delete forever"}</button>
@@ -489,36 +508,70 @@ function App() {
       </div>
     </article>;
   }
+  function pickFilter(value: string) {
+    setSearchAll(false); setFilter(value); setStack(false);
+  }
+  function moreFilterLabel() {
+    if (mobile()) return "Filters";
+    return ["notes", "archived", "all"].includes(filter()) || filter().includes(":") ? viewTitle() : "More views";
+  }
+  function viewMenu() {
+    return <details class="more-filters"><summary aria-label={moreFilterLabel()}><Show when={mobile()} fallback={moreFilterLabel()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 4v6m10 4v6" /></svg></Show></summary><div class="filters"><For each={["notes", "archived", "all"]}>{(value) =>
+      <button aria-pressed={!globalSearch() && filter() === value ? "true" : "false"} onClick={() => pickFilter(value)}>{value === "archived" ? "Archive" : value[0].toUpperCase() + value.slice(1)}<span class="filter-count" aria-hidden="true" data-count={counts()[value]} /></button>}</For></div>
+      <select aria-label="Project or context filter" value={filter().startsWith("project:") || filter().startsWith("context:") ? filter() : ""} onChange={(event) => pickFilter(event.currentTarget.value || "open")}>
+        <option value="" selected={!filter().startsWith("project:") && !filter().startsWith("context:")}>Projects / contexts</option><For each={tagFilters()}>{([tag, count]) => <option value={tag} selected={filter() === tag}>{tag.startsWith("project:") ? "+" + tag.slice(8) : "@" + tag.slice(8)} ({count})</option>}</For>
+      </select>
+    </details>;
+  }
+  function statusLine() {
+    return <div class="status-slot"><Show when={feedback()}><div class="undo" role="status"><span>{feedback()}</span>
+      <Show when={undo()} fallback={<Show when={mobile()}><button onClick={() => setFeedback("")}>Dismiss</button></Show>}><button aria-label={undo()?.buttonLabel} disabled={undoing()} onClick={() => void undoLast().catch((error) => setError(String(error)))}>{mobile() ? "Undo" : undo()?.buttonLabel}</button></Show>
+    </div></Show></div>;
+  }
+  function destinations() {
+    return <div class="filters destinations"><For each={["open", "done"]}>{(value) =>
+      <button aria-pressed={!globalSearch() && filter() === value ? "true" : "false"} onClick={() => mobile() ? showList(value) : pickFilter(value)}>
+        <Show when={mobile()}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={value === "open" ? "M4 6h1M4 12h1M4 18h1M9 6h11M9 12h11M9 18h11" : "M4 12l5 5L20 6"} /></svg></Show>
+        <span>{value === "open" ? "Pending" : "Done"}<span class="filter-count" aria-hidden="true" data-count={counts()[value]} /></span>
+      </button>}</For></div>;
+  }
   return <><div class="board-content">
     <header><a class="brand" href="/">{boardName}<span class="brand-dot">•</span></a><span class="tagline">A little room for what matters.</span>
-      <button class="connection" onClick={() => void synchronize(true)} title="Retry sync">{network()}<Show when={local().outbox.length}> · {local().outbox.length} saved locally</Show></button>
+      <button class="connection" data-state={network()} onClick={() => void synchronize(true)} title="Retry sync">{network()}<Show when={local().outbox.length}> · {local().outbox.length} saved locally</Show></button>
       <details class="app-more"><summary>More</summary><div class="app-more-content">
         <button aria-label="Share board" onClick={() => moreAction(() => setShare(true))}>Share board</button>
-        <button aria-pressed={filter() === "trash" ? "true" : "false"} onClick={() => moreAction(() => { setSearchAll(false); setFilter("trash"); })}>Trash<span class="filter-count" aria-hidden="true" data-count={counts().trash} /></button>
+        <button aria-pressed={filter() === "trash" ? "true" : "false"} onClick={() => moreAction(() => pickFilter("trash"))}>Trash<span class="filter-count" aria-hidden="true" data-count={counts().trash} /></button>
         <details class="shortcuts"><summary>Keyboard help</summary>
           <p>Cmd/Ctrl-K searches all cards. Choose This view to filter the current view. Escape returns to this view.</p>
           <p>Cmd/Ctrl-N new · Enter complete/return · Backspace trash · Shift-P edit preview · 1 board · 2 editor · R sync · Z undo. Native text Undo stays native.</p>
           <p>Cmd/Ctrl + Alt: arrows/HJKL pan or change views · +/- board zoom · 0 reset view · Shift-0 center. Browser zoom keeps its usual shortcuts.</p>
-          <p>Drag desktop paper to place it. Only Tidy board rearranges saved positions. On the phone, swipe right to complete and left for the next card.</p>
+          <p>Drag desktop paper to place it. Only Tidy board rearranges saved positions. On the phone, choose Stack, then swipe right to complete or left for later.</p>
         </details>
       </div></details>
-      <button class="primary" onClick={() => openEditor(null)}>+ New card</button></header>
-    <nav aria-label="Board filters"><div class="filters"><For each={["open", "done"]}>{(value) =>
-      <button aria-pressed={filter() === value ? "true" : "false"} onClick={() => { setSearchAll(false); setFilter(value); }}>{value === "open" ? "Pending" : "Done"}<span class="filter-count" aria-hidden="true" data-count={counts()[value]} /></button>}</For></div>
-      <details class="more-filters"><summary>{filter().startsWith("project:") ? "+" + filter().slice(8) : filter().startsWith("context:") ? "@" + filter().slice(8) : filter() === "notes" ? "Notes" : filter() === "archived" ? "Archive" : filter() === "all" ? "All cards" : "More views"}</summary><div class="filters"><For each={["notes", "archived", "all"]}>{(value) =>
-        <button aria-pressed={filter() === value ? "true" : "false"} onClick={() => { setSearchAll(false); setFilter(value); }}>{value === "archived" ? "Archive" : value[0].toUpperCase() + value.slice(1)}<span class="filter-count" aria-hidden="true" data-count={counts()[value]} /></button>}</For></div>
-      <select aria-label="Project or context filter" value={filter().startsWith("project:") || filter().startsWith("context:") ? filter() : ""} onChange={(event) => { setSearchAll(false); setFilter(event.currentTarget.value || "open"); }}>
-        <option value="" selected={!filter().startsWith("project:") && !filter().startsWith("context:")}>Projects / contexts</option><For each={tagFilters()}>{([tag, count]) => <option value={tag} selected={filter() === tag}>{tag.startsWith("project:") ? "+" + tag.slice(8) : "@" + tag.slice(8)} ({count})</option>}</For>
-      </select>
-      </details>
-      <input type="search" enterkeyhint="search" name="search" aria-label="Search cards" placeholder={searchAll() ? "Search all cards" : "Filter this view"} value={query()} onInput={(event) => { setSelected(null); setQuery(event.currentTarget.value); }} />
-      <select class="search-scope" aria-label="Search scope" value={searchAll() ? "all" : "view"} onChange={(event) => setSearchAll(event.currentTarget.value === "all")}>
+      <Show when={!mobile()}><button class="primary" onClick={() => openEditor(null)}>+ New card</button></Show></header>
+    <Show when={mobile()}><div class="mobile-heading">
+        <div class="mobile-heading-title"><Show when={!isReview()} fallback={<strong>Daily stack</strong>}><h1>{viewTitle()}</h1></Show>
+        <Show when={ready()}><span class="view-count">{isReview() ? `${review().queue.length} to review` : `${filtered().length} ${filtered().length === 1 ? "card" : "cards"}`}</span></Show>
+      </div>
+      <Show when={filter() === "open" && !globalSearch()}>
+        <div class="modes" role="group" aria-label="Pending layout">
+          <button aria-pressed={isReview() ? "false" : "true"} onClick={() => { cancelGesture(); setStack(false); }}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h1M4 12h1M4 18h1M9 6h11M9 12h11M9 18h11" /></svg>List</button>
+          <button aria-pressed={isReview() ? "true" : "false"} onClick={() => { setSearchAll(false); setStack(true); }}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h12v12H4zM8 4h12v12" /></svg>Stack</button>
+        </div>
+      </Show>
+    </div></Show>
+    <nav aria-label="Board filters" class="board-filters">
+      <Show when={!mobile()}>{destinations()}</Show>
+      {viewMenu()}
+      <input type="search" enterkeyhint="search" name="search" aria-label="Search cards" placeholder={searchAll() ? "Search all cards" : mobile() ? "Search cards…" : "Filter this view"} value={query()} onInput={(event) => { setSelected(null); setQuery(event.currentTarget.value); }} />
+      <Show when={mobile() && !isReview()}><select class="sort-cards" aria-label="Sort cards" value={sort()} onChange={event => setSort(event.currentTarget.value as CardSort)}>
+        <For each={Object.entries(sortOptions)}>{([value, label]) => <option value={value} selected={value === sort()}>{label}</option>}</For>
+      </select></Show>
+      <Show when={!mobile() || query() || searchAll()}><select class="search-scope" aria-label="Search scope" value={searchAll() ? "all" : "view"} onChange={(event) => setSearchAll(event.currentTarget.value === "all")}>
         <option value="view">This view</option><option value="all">All cards</option>
-      </select>
+      </select></Show>
     </nav>
-    <div class="status-slot"><Show when={feedback()}><div class="undo" role="status"><span>{feedback()}</span>
-      <Show when={undo()}><button disabled={undoing()} onClick={() => void undoLast().catch((error) => setError(String(error)))}>{undo()?.buttonLabel}</button></Show>
-    </div></Show></div>
+    <Show when={!mobile()}>{statusLine()}</Show>
     <Show when={error()}><div role="alert" class="banner">{error()} <button onClick={() => setError("")}>Dismiss</button></div></Show>
     <Show when={network() === "locked"}><section class="unlock paper">
       <form onSubmit={(event) => { event.preventDefault(); void login(key()).catch((error) => setError(String(error))); }}>
@@ -531,20 +584,21 @@ function App() {
       <Show when={!ready()}><div class="board-state paper" role="status">Loading saved cards…</div></Show>
     </main>}>
       <main class="card-list" aria-label={globalSearch() ? "Search results" : `${filter() === "done" ? "Done" : filter() === "trash" ? "Trash" : "Saved"} cards`} aria-busy={ready() ? "false" : "true"}>
-        <h1>{globalSearch() ? "Search results" : filter() === "done" ? "Done" : filter() === "trash" ? "Trash" : filter() === "notes" ? "Notes" : filter() === "archived" ? "Archive" : filter().startsWith("project:") ? `+${filter().slice(8)}` : filter().startsWith("context:") ? `@${filter().slice(8)}` : "All cards"}</h1>
+        <Show when={!mobile()}><h1>{viewTitle()}</h1></Show>
         <Show when={ready()} fallback={<p role="status">Loading saved cards…</p>}>
-          <For each={filtered().map((card) => card.id)} fallback={<p>{query() ? "No cards match this search." : filter() === "done" ? "No completed cards. Completed cards will appear here." : filter() === "trash" ? "Trash is empty." : "No cards in this view."}</p>}>{cardRow}</For>
+          <For each={filtered().map((card) => card.id)} fallback={<Show when={mobile() && filter() === "open" && !query()} fallback={<p>{query() ? "No cards match this search." : filter() === "done" ? "No completed cards. Completed cards will appear here." : filter() === "trash" ? "Trash is empty." : "No cards in this view."}</p>}>
+            <section class="paper empty-list"><h2>{loadedRemote() ? "No pending cards." : "No pending cards saved here."}</h2><p>{loadedRemote() ? "Add a card below or reopen one from Done." : "Reconnect or unlock the board to check for shared cards."}</p></section>
+          </Show>}>{cardRow}</For>
         </Show>
       </main>
     </Show>}>
       <main class="review" aria-label="Review pending cards" aria-busy={ready() ? "false" : "true"}>
-        <div class="review-heading"><span>THE DAILY STACK</span><span>{review().queue.length} to review</span></div>
         <Show when={ready()} fallback={<section class="pass-end paper" role="status"><p>Loading saved cards…</p></section>}>
         <Show when={top()} fallback={<section class="pass-end paper"><h1>{query() ? "No matching cards." : pending().length ? "Pass complete." : loadedRemote() ? "No pending cards." : "No pending cards saved here."}</h1>
           <p>{query() ? "Try another search or clear this view’s filter." : pending().length ? `${pending().length} pending ${pending().length === 1 ? "card remains" : "cards remain"} for another pass. Nothing moved on your calendar.` : loadedRemote() ? "Add a card, or reopen one from Done." : "Reconnect or unlock the board to check for shared cards."}</p>
           <Show when={query()}><button onClick={() => setQuery("")}>Clear search</button></Show>
-          <Show when={pending().length}><button onClick={() => setReview(startReview(pending().map((card) => card.id)))}>Review remainder</button></Show>
-          <button class="primary" onClick={() => openEditor(null)}>New card</button></section>}>
+          <Show when={pending().length}><button onClick={() => setReview(startReview(pending().map((card) => card.id)))}>{query() ? "Review remainder" : "Start another pass"}</button></Show>
+        </section>}>
           {(card) => <div class="stack-wrap">
             <Show when={pending().length > 3}><div class="stack-edge edge-three" /></Show>
             <Show when={pending().length > 2}><div class="stack-edge edge-two" /></Show>
@@ -570,9 +624,9 @@ function App() {
           </div>}
         </Show>
         </Show>
-        <Show when={top()}><div class="review-actions"><button onClick={() => void decide("later")} aria-label="Next card">← Next card</button>
+        <Show when={top()}><div class="review-actions"><button onClick={() => void decide("later")}>Later</button>
           <button onClick={() => top() && openDetail(top()!)}>Details</button><button class="primary" onClick={() => void decide("complete")}>Done →</button></div>
-          <p class="gesture-hint">Swipe the card: right to complete, left for next. Scroll to read.</p></Show>
+          <p class="gesture-hint">Swipe right to finish, left for later.</p></Show>
       </main>
     </Show>
     <div class="utility-dock">
@@ -616,6 +670,10 @@ function App() {
           else setEditing({ card: null, seed: { title, body_md } });
         }}>Copy to editor</button>
         <button onClick={() => void changeLocal((state) => ({ ...state, drafts: state.drafts.filter((d) => d.operation.id !== draft.operation.id) }))}>Discard draft</button></article>}</For><button onClick={() => setDraftsOpen(false)}>Close drafts</button></section></Show>
+    <Show when={mobile()}><div class="mobile-dock">{statusLine()}<nav class="mobile-tabs" aria-label="Card destinations">
+      {destinations()}
+      <button class="primary" aria-label="+ New card" onClick={() => openEditor(null)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>New card</button>
+    </nav></div></Show>
     <footer><span>FRIDGIE / A SHARED HOUSEHOLD BOARD</span><span>Saved here. Shared when connected.</span></footer>
     </div>
     <Show when={!editing() && detailCard()}>{(card) => <CardDetail card={card()} busy={statusBusy() === card().id} focusEdit={detailFocusEdit()}
@@ -624,7 +682,11 @@ function App() {
       onStatus={(value) => status(card(), value)} />}</Show>
     <Show when={editing()}>{(editor) => <Editor card={editor().card} seed={editor().seed} position={editor().position} recovery={editor().recovery} initialPreview={editor().preview ?? preview()} onPreviewChange={setPreview} onClose={(createdId) => {
       setEditing(null);
-      if (createdId && !isReview() && !isList()) setRevealNewCard(createdId);
+      if (createdId && mobile()) {
+        showList("open");
+        setSelected(createdId);
+        requestAnimationFrame(() => document.querySelector('.saved-card .card-open[aria-current=true]')?.scrollIntoView({ block: "nearest" }));
+      } else if (createdId && !isList()) setRevealNewCard(createdId);
     }} onAction={(name, id) => void action(name, id).catch((error) => setError(String(error)))} />}</Show>
     <Show when={share()}><Sharing onClose={() => setShare(false)} login={login} /></Show>
   </>;

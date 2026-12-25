@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyOperation, parseTitle, parseOperation, matchesCard, matchesPalette, displayOrder, resolveCard, operationEvent, coalesceActivity } from "../shared/model.ts";
-import { parsePreferences } from "../src/preferences.ts";
+import { parsePreferences, sortedCards } from "../src/preferences.ts";
 import { keyboardAction } from "../src/keyboard.ts";
 import { startReview, reviewStep, reconcileReview, gesturePhase } from "../src/review.ts";
 
@@ -44,11 +44,24 @@ test("semantic journal excludes text, validates actors, and coalesces only conse
   assert.equal(moved.body_md, card.body_md);
 });
 test("portable view preferences validate persisted data and exclude content or credentials", () => {
-  assert.deepEqual(parsePreferences(null), { filter: "open", selected: null, preview: false, indexOpen: false, activityOpen: false });
+  assert.deepEqual(parsePreferences(null), { sort: "newest", filter: "open", selected: null, preview: false, indexOpen: false, activityOpen: false });
   assert.deepEqual(parsePreferences({ filter: "project:Home", selected: "known-id", preview: true, indexOpen: true, activityOpen: true, token: "private" }),
-    { filter: "project:Home", selected: "known-id", preview: true, indexOpen: true, activityOpen: true });
+    { sort: "newest", filter: "project:Home", selected: "known-id", preview: true, indexOpen: true, activityOpen: true });
   assert.equal(parsePreferences({ filter: "invalid", selected: "<script>", preview: "true" }).filter, "open");
   assert.equal(parsePreferences({ selected: "<script>" }).selected, null);
+});
+test("mobile sorting uses creation time, preserves source order and validates saved choices", () => {
+  const older = { ...card, title: "Apples", updated_at: "2027-01-01T00:00:00Z" };
+  const newer = { ...card, title: "Milk", priority: null, created_at: "2026-11-01T00:00:00Z" };
+  const latest = { ...newer, title: "Bread", priority: "B", z_index: 3 };
+  const cards = [older, newer, latest];
+  const order = sort => sortedCards(cards, parsePreferences({ sort }).sort).map(c => c.title);
+  assert.deepEqual(order(), ["Bread", "Milk", "Apples"]);
+  assert.deepEqual(order("constructor"), order());
+  assert.deepEqual(order("oldest"), ["Apples", "Milk", "Bread"]);
+  assert.deepEqual(order("priority"), ["Apples", "Bread", "Milk"]);
+  assert.deepEqual(order("title"), ["Apples", "Bread", "Milk"]);
+  assert.deepEqual(cards, [older, newer, latest]);
 });
 test("search matches every term across body, identity, project, context and metadata", () => {
   assert.equal(matchesCard(card, "MILK +home @shops Oat due:today"), true);

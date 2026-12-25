@@ -36,14 +36,15 @@ try {
   page.setDefaultTimeout(6000);
   page.on("pageerror", (error) => errors.push(error.message));
   const search = page.getByRole("searchbox", { name: "Search cards" });
-  const later = page.getByRole("button", { name: "Next card", exact: true });
+  const later = page.getByRole("button", { name: "Later", exact: true });
   const undo = page.locator(".undo").getByRole("button", { name: /^Undo / });
   const top = async (title) => page.waitForFunction((title) => document.querySelector(".review-card h1")?.textContent === title, title);
-  const queueOne = async () => assert.equal(await page.locator(".review-heading").innerText(), "THE DAILY STACK\n1 to review");
+  const queueOne = async () => assert.equal(await page.locator(".view-count").innerText(), "1 to review");
   const reload = async () => {
     await page.goto(runtime.base);
     await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online");
     await search.fill("Milk");
+    await page.getByRole("button", { name: "Stack", exact: true }).click();
     await top("Milk");
   };
   await reload();
@@ -94,6 +95,8 @@ try {
   assert.equal(await page.locator(".review-card").count(), 0);
   assert.equal(await page.getByRole("navigation").getByRole("button", { name: "Done", exact: true }).getAttribute("aria-pressed"), "true");
   await page.getByRole("navigation").getByRole("button", { name: "Pending", exact: true }).click();
+  await search.fill("Milk");
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   await top("Milk"); await queueOne();
   await later.click(); await top("Milk"); await queueOne();
   await page.screenshot({ path: path.join(evidence, "completion-undo-current-scope.png"), fullPage: true });

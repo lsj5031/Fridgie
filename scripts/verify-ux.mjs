@@ -95,6 +95,8 @@ try {
   const phone = await device(390, 844, true), { page, context } = phone;
   await ready(page);
   await shot(page, "03-mobile-rest");
+  await page.getByLabel("Sort cards").selectOption("oldest");
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   const restingTop = (await page.locator(".review-card").boundingBox()).y;
   const original = await board();
   await page.getByRole("button", { name: "Done →", exact: true }).click();
@@ -118,7 +120,7 @@ try {
   await page.getByRole("button", { name: "Undo next card", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".review-card h1")?.textContent === "A synthetic household task");
   const beforeLater = await board();
-  for (let i = 0; i < 6; i++) { await page.getByRole("button", { name: "Next card", exact: true }).click(); await page.waitForTimeout(50); }
+  for (let i = 0; i < 6; i++) { await page.getByRole("button", { name: "Later", exact: true }).click(); await page.waitForTimeout(50); }
   await page.getByRole("heading", { name: "Pass complete.", exact: true }).waitFor();
   assert.deepEqual(await board(), beforeLater);
   await shot(page, "05-pass-end-later-recovery");
@@ -179,6 +181,7 @@ try {
   await nav(page, "Done").click();
   await page.locator(".card-list").waitFor();
   await nav(page, "Pending").click();
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   await page.getByRole("button", { name: "Done →", exact: true }).click();
   await wait(async () => (await board()).some((c) => c.status === "done"));
   await page.reload(); await page.locator(".connection").filter({ hasText: "online" }).waitFor();
@@ -270,7 +273,7 @@ try {
   await page.keyboard.press("Shift+Tab");
   assert.equal(await page.getByRole("button", { name: "Save card", exact: true }).evaluate((el) => el === document.activeElement), true);
   assert.equal(await page.evaluate(() => {
-    const live = document.activeElement, background = document.querySelector(".board-content header .primary");
+    const live = document.activeElement, background = document.querySelector(".board-content .connection");
     background.focus();
     const blocked = document.activeElement !== background;
     if (live instanceof HTMLElement) live.focus();
@@ -279,6 +282,7 @@ try {
   await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(await opener.evaluate((el) => el === document.activeElement), true);
   await page.getByRole("searchbox", { name: "Search cards" }).fill("Modal link test");
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   await page.locator(".review-card .markdown a").click();
   assert.equal(await page.getByRole("dialog").count(), 0);
   assert.equal(await page.evaluate(() => location.hash), "#synthetic-link");

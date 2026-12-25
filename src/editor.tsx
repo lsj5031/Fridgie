@@ -170,7 +170,7 @@ export function Editor(props: {
     window.addEventListener("beforeunload", beforeUnload);
     return () => { releaseFocus(); clearTimeout(timer); window.removeEventListener("beforeunload", beforeUnload); };
   });
-  return <dialog ref={(el) => { dialog = el; }} class="modal editor paper" aria-label={initial ? "Edit card" : "New card"}
+  return <dialog ref={(el) => { dialog = el; }} class="modal editor paper" data-color={color()} aria-label={initial ? "Edit card" : "New card"}
     onCancel={(event) => { event.preventDefault(); void close(); }} onKeyDown={(event) => {
       if (event.isComposing) return;
       const action = keyboardAction(event);

@@ -27,6 +27,16 @@ async function device(touch = false, width = 390, height = 844) {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(runtime.base);
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online");
+  if (width <= 700) {
+    const sort = page.getByLabel("Sort cards");
+    assert.equal(await sort.inputValue(), "newest");
+    assert.equal(await page.locator(".card-list .saved-card").first().getAttribute("data-id"), "mobile-3");
+    assert.equal(await page.locator(".tear-renderer").count(), 0);
+    await sort.selectOption("oldest");
+    assert.equal(await page.locator(".card-list .saved-card").first().getAttribute("data-id"), "mobile-1");
+    await page.getByRole("button", { name: "Stack", exact: true }).click();
+    await page.locator(".review-card").waitFor();
+  }
   return { context, page };
 }
 async function startDrag(page, dx, dy = 0, selector = ".review-card .card-head") {

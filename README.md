@@ -85,8 +85,14 @@ Desktop keeps the WebGL2 free board: drag the middle to place a
 card, pull an edge inward to complete, release early to cancel. Only the final
 position is stored. Open Cards for accessible card actions and explicit Tidy.
 
-Phone width opens a readable paper stack. Swipe horizontally from the card body,
-including its title or prose, with touch or pen. Right completes with the original
+Phone width opens a list, newest added first. Choose Oldest, Priority or A–Z to
+change the order on this device (saved for the next visit). Open a card to read
+or edit it, or use the circle to complete it directly. Pending, Done and New
+card stay at the bottom. Choose Stack to review the current Pending list in
+order; switching back to List ends the pass.
+
+In Stack, swipe horizontally from the card body, including its title or prose,
+with touch or pen. Right completes with the original
 curl shader and the actual readable card texture. Left defers to the end once; a second
 left leaves that card in the pass remainder. No due date or desktop coordinate
 changes. The pass ends instead of cycling indefinitely. Tap the card chrome or

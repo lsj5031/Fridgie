@@ -63,7 +63,7 @@ try {
   await context.setOffline(true);
   for (const [i, page] of pages.entries()) {
     await page.reload();
-    await page.waitForFunction((title) => document.querySelector(".review-card h1")?.textContent === title, i === 0 ? "Kitchen only card" : "Garden only card");
+    await page.waitForFunction((title) => document.querySelector(".card-list .card-open")?.textContent === title, i === 0 ? "Kitchen only card" : "Garden only card");
     assert.equal(await page.title(), i === 0 ? "Kitchen" : "Garden");
   }
   await context.setOffline(false);

@@ -31,6 +31,7 @@ try {
   assert.equal(await page.locator(".stack-edge").count(), 0);
   await shot("empty");
   pass("Empty authenticated board shows no pending cards without phantom card edges");
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   const response = await context.request.post(`${runtime.base}/api/operations`, {
     headers: { Origin: runtime.base }, data: { id: crypto.randomUUID(), type: "create", cardId: "boundary-one", base: 0, value: { title: "Only one card", body_md: "A **real** task.\n\n<script>window.fridgieXss=true</script>\n<img src=x onerror='window.fridgieXss=true'>" } },
   });
@@ -41,16 +42,17 @@ try {
   assert.equal(await page.locator(".markdown script,.markdown img").count(), 0);
   await shot("one-card");
   pass("One-card stack has no invented underlying cards; Markdown scripts and remote images removed");
-  await page.getByRole("button", { name: "Next card", exact: true }).click();
+  await page.getByRole("button", { name: "Later", exact: true }).click();
   await page.getByRole("heading", { name: "Only one card" }).waitFor();
-  await page.getByRole("button", { name: "Next card", exact: true }).click();
+  await page.getByRole("button", { name: "Later", exact: true }).click();
   await page.getByRole("heading", { name: "Pass complete." }).waitFor();
-  await page.getByRole("button", { name: "Review remainder" }).click();
+  await page.getByRole("button", { name: "Start another pass" }).click();
   await page.getByRole("heading", { name: "Only one card" }).waitFor();
   pass("Single-card left postponement terminates; explicit remainder starts a new pass");
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.reload();
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent.includes("online"));
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".review-card")?.dataset.textureReady === "boundary-one");
   await context.setOffline(true);
   const box = await page.locator(".review-card .card-head").boundingBox();

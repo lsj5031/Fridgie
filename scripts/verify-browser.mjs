@@ -51,6 +51,8 @@ try {
   page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
   await navigate(page);
+  await page.getByLabel("Sort cards").selectOption("oldest");
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   await title("Get groceries");
   assert.equal(await page.evaluate(() => location.hash), "");
   assert.equal(await page.evaluate(() => document.cookie.includes("fridgie=")), false);
@@ -96,15 +98,15 @@ try {
   const afterLater = (await board()).find((card) => card.id === "fixture-01");
   assert.equal(afterLater.status, "open"); assert.equal(afterLater.metadata.due, "later");
   assert.equal(afterLater.pos_x, before[0].pos_x); assert.equal(afterLater.pos_y, before[0].pos_y);
-  for (let i = 0; i < 6 && await page.getByRole("button", { name: "Next card", exact: true }).isVisible(); i++) {
-    await page.getByRole("button", { name: "Next card", exact: true }).click();
+  for (let i = 0; i < 6 && await page.getByRole("button", { name: "Later", exact: true }).isVisible(); i++) {
+    await page.getByRole("button", { name: "Later", exact: true }).click();
     await page.waitForTimeout(100);
   }
   await page.getByText("Pass complete.", { exact: true }).waitFor();
   await shot("finite-pass-remainder");
   assert.equal((await board()).filter((card) => card.status === "open").length, 3);
   pass("Left swipe postpones once within finite pass; remainder shown; no due-date or desktop coordinate mutation");
-  await page.getByRole("button", { name: "Review remainder" }).click();
+  await page.getByRole("button", { name: "Start another pass" }).click();
   await title("Get groceries");
   await send("create", "fixture-00", 0, { title: "Remote addition" });
   await page.waitForTimeout(500);
@@ -133,6 +135,7 @@ try {
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent.includes("saved locally"));
   await page.reload();
   await page.getByRole("searchbox", { name: "Search cards" }).fill("Offline browser card");
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   await title("Offline browser card");
   await shot("offline-reload-retention");
   await context.setOffline(false);
@@ -196,6 +199,7 @@ try {
   const reduced = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const rp = await reduced.newPage();
   await navigate(rp);
+  await rp.getByRole("button", { name: "Stack", exact: true }).click();
   const reducedTitle = await rp.locator(".review-card h1").innerText();
   await rp.keyboard.press("ArrowRight");
   await rp.waitForFunction((old) => document.querySelector(".review-card h1")?.textContent !== old, reducedTitle);

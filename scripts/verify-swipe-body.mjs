@@ -57,6 +57,8 @@ try {
   });
   await page.goto(runtime.base);
   await page.waitForFunction(() => document.querySelector(".connection")?.textContent === "online");
+  await page.getByLabel("Sort cards").selectOption("oldest");
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".review-card")?.dataset.textureReady === "body-1");
   await page.evaluate(() => {
     const target = document.querySelector(".tear-renderer").contentWindow;
@@ -317,13 +319,13 @@ try {
   await page.getByRole("searchbox", { name: "Search cards" }).fill("body-1");
   await title("A body swipe task");
   await drag(".card-reading h1", -120); await touch("touchEnd", []);
-  assert.equal(await page.locator(".review-heading").innerText(), "THE DAILY STACK\n1 to review");
+  assert.equal(await page.locator(".view-count").innerText(), "1 to review");
   await undoLater(); await title("A body swipe task");
   await drag(".card-reading h1", 120); await touch("touchEnd", []);
   await wait(async () => (await board()).find((card) => card.id === "body-1").status === "done");
   await undo(); await title("A body swipe task");
   assert.equal(await page.getByRole("searchbox", { name: "Search cards" }).inputValue(), "body-1");
-  assert.equal(await page.locator(".review-heading").innerText(), "THE DAILY STACK\n1 to review");
+  assert.equal(await page.locator(".view-count").innerText(), "1 to review");
   await shot("11-body-undo-active-search");
   pass("Active search remains eligible after BODY Later/Undo Later and complete/Undo; excluded cards never enter queue");
 

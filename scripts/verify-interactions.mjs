@@ -18,7 +18,7 @@ const wait = async (fn) => {
 // A native modal blocks the page without setting the inert property, so test
 // the behavior: a background control cannot take focus while a dialog is open.
 const backgroundBlocked = (page, blocked = true) => page.evaluate((blocked) => {
-  const live = document.activeElement, background = document.querySelector(".board-content header .primary");
+  const live = document.activeElement, background = document.querySelector(".board-content .connection");
   background.focus();
   const actual = document.activeElement !== background;
   if (live instanceof HTMLElement) live.focus();
@@ -66,6 +66,8 @@ try {
       read.onsuccess = () => { resolve(read.result); db.close(); };
     };
   }));
+  await page.getByLabel("Sort cards").selectOption("oldest");
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
   await top("Buy milk"); await shot("01-mobile-pending");
   const detailsButton = page.getByRole("button", { name: "Details", exact: true });
   await detailsButton.focus(); await page.keyboard.press("Enter");
@@ -128,14 +130,14 @@ try {
   });
   await row("done-a").getByRole("button", { name: "Return to pending", exact: true }).click();
   await wait(() => Boolean(release));
-  const otherMenu = row("done-b").locator(".card-more>summary");
-  await otherMenu.click(); await otherMenu.focus();
-  const menuNode = await otherMenu.elementHandle();
+  const otherControl = row("done-b").locator(".card-open");
+  await otherControl.focus();
+  const controlNode = await otherControl.elementHandle();
   release(); release = undefined;
   await wait(async () => (await board()).find((card) => card.id === "done-a").status === "open");
   await wait(async () => !(await local()).outbox.length);
-  assert.equal(await menuNode.evaluate((el) => el.isConnected && el === document.activeElement && el.parentElement.open), true);
-  await otherMenu.click(); await page.unroute("**/api/operations");
+  assert.equal(await controlNode.evaluate((el) => el.isConnected && el === document.activeElement), true);
+  await page.unroute("**/api/operations");
   assert.match(await page.locator(".undo").innerText(), /Returned “Clean windows” to pending/);
   assert.ok(await page.getByRole("button", { name: "Undo return to pending", exact: true }).isVisible());
   await shot("04-returned-to-pending-feedback");
@@ -152,7 +154,9 @@ try {
   await page.reload();
   await wait(async () => (await local()).outbox.length === 1);
   await nav("Pending").click();
-  await wait(async () => await page.locator(".review-heading").innerText() === "THE DAILY STACK\n3 to review");
+  assert.equal(await page.getByLabel("Sort cards").inputValue(), "oldest");
+  await page.getByRole("button", { name: "Stack", exact: true }).click();
+  await wait(async () => await page.locator(".view-count").innerText() === "3 to review");
   offline = false; await page.locator(".connection").click();
   await wait(async () => (await local()).outbox.length === 0);
   assert.equal((await board()).find((card) => card.id === "done-b").status, "open");
@@ -333,6 +337,8 @@ try {
   pass("Opening the WebSocket catches a commit made after the first board snapshot");
 
   await rp.getByRole("searchbox", { name: "Search cards" }).fill("regression");
+  await rp.getByLabel("Sort cards").selectOption("oldest");
+  await rp.getByRole("button", { name: "Stack", exact: true }).click();
   await rp.getByRole("heading", { name: "Regression first", exact: true }).waitFor();
   await rp.getByRole("button", { name: "Done →", exact: true }).click();
   await rp.waitForFunction(() => typeof window.finishTear === "function");
