@@ -185,6 +185,7 @@ npm run test:mobile
 npm run test:swipe-body
 npm run test:interactions
 npm run test:ux
+npm run test:ui-audit
 node scripts/verify-review-undo.mjs
 ```
 

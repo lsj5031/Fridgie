@@ -1,8 +1,42 @@
-import { applyOperation, parseOperation, parseExport, operationEvent, coalesceActivity, OPERATION_REQUEST_LIMIT, type ItemEvent, type Card, type Operation, type Outcome } from "../shared/model.ts";
+import { applyOperation, parseOperation, parseExport, operationEvent, coalesceActivity, OPERATION_REQUEST_LIMIT, type ItemEvent, type Card, type Operation, type Outcome, type Purged } from "../shared/model.ts";
 
 interface Env { BOARD: DurableObjectNamespace; ASSETS: Fetcher; BOARD_KEY?: string; BOARD_NAME?: string }
+// Bound history growth while keeping far more receipts/events than a household
+// board produces in normal use. Purge markers remain permanent either way.
+const MAX_OPERATION_RECEIPTS = 10000;
+const MAX_JOURNAL_EVENTS = 50000;
 const json = (data: unknown, status = 200, headers = {}) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
+function securityHeaders(url: URL, initial = new Headers()) {
+  const headers = new Headers(initial);
+  const https = url.protocol === "https:";
+  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "SAMEORIGIN");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  headers.set("Content-Security-Policy", [
+    "default-src 'self'",
+    // The board renderer is a bundled inline script/style document.
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    `connect-src 'self' ${https ? "wss" : "ws"}://${url.host}`,
+    "frame-src 'self'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+    ...(https ? ["upgrade-insecure-requests"] : []),
+  ].join("; "));
+  if (https) headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  return headers;
+}
+function secureResponse(response: Response, url: URL) {
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers: securityHeaders(url, response.headers) });
+}
 const random = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
@@ -29,7 +63,10 @@ export default {
           const { done, value } = await reader.read();
           if (done) break;
           length += value.byteLength;
-          if (length > (url.pathname === "/api/import" ? 5000000 : OPERATION_REQUEST_LIMIT)) { await reader.cancel(); return json({ error: "too large" }, 413); }
+          if (length > (url.pathname === "/api/import" ? 5000000 : OPERATION_REQUEST_LIMIT)) {
+            await reader.cancel();
+            return secureResponse(json({ error: "too large" }, 413), url);
+          }
           chunks.push(value);
         }
         const body = new Uint8Array(length);
@@ -37,13 +74,12 @@ export default {
         for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
         request = new Request(request, { body });
       }
-      return env.BOARD.get(env.BOARD.idFromName("board")).fetch(request);
+      const response = await env.BOARD.get(env.BOARD.idFromName("board")).fetch(request);
+      // A 101 Response carries the WebSocket pair on the object; wrapping it loses that.
+      return request.headers.get("Upgrade")?.toLowerCase() === "websocket" ? response : secureResponse(response, url);
     }
     const asset = await env.ASSETS.fetch(request);
-    const headers = new Headers(asset.headers);
-    headers.set("Referrer-Policy", "no-referrer");
-    headers.set("X-Content-Type-Options", "nosniff");
-    return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+    return secureResponse(asset, url);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -95,9 +131,29 @@ export class Board {
     }
     this.ctx.storage.sql.exec("INSERT INTO activity VALUES (?, ?)", seq, data);
     this.ctx.storage.sql.exec("DELETE FROM activity WHERE seq NOT IN (SELECT seq FROM activity ORDER BY seq DESC LIMIT 24)");
+    return { ...event, seq } as ItemEvent;
   }
-  private broadcast() {
-    const message = JSON.stringify({ type: "changed", seq: this.lastChangeSeq() });
+  private pruneHistory() {
+    const operations = Number(this.rows("SELECT COUNT(*) AS n FROM operations")[0].n);
+    if (operations > MAX_OPERATION_RECEIPTS) {
+      this.ctx.storage.sql.exec("DELETE FROM operations WHERE rowid IN (SELECT rowid FROM operations ORDER BY rowid ASC LIMIT ?)", operations - MAX_OPERATION_RECEIPTS);
+    }
+    const events = Number(this.rows("SELECT COUNT(*) AS n FROM item_events")[0].n);
+    if (events > MAX_JOURNAL_EVENTS) {
+      this.ctx.storage.sql.exec("DELETE FROM item_events WHERE seq IN (SELECT seq FROM item_events ORDER BY seq ASC LIMIT ?)", events - MAX_JOURNAL_EVENTS);
+    }
+  }
+  private broadcast(update: { item?: Card; purged?: Purged; event?: ItemEvent } | null = null) {
+    const partial = update === null ? { full: true } : {
+      ...(update.item ? { item: update.item } : {}),
+      ...(update.purged ? { purged: update.purged } : {}),
+      ...(update.event ? { event: update.event } : {}),
+    };
+    // A normal mutation carries its new card and activity event, so peers never
+    // need to fetch the whole board. Imports and unexpected shapes request a
+    // full refresh explicitly.
+    const body = "full" in partial || "item" in partial || "purged" in partial ? partial : { ...partial, full: true };
+    const message = JSON.stringify({ type: "changed", seq: this.lastChangeSeq(), ...body });
     for (const ws of this.ctx.getWebSockets()) {
       if (!this.validSocket(ws)) { ws.close(4001, "Session expired"); continue; }
       try { ws.send(message); } catch { ws.close(1011, "Reconnect"); }
@@ -160,9 +216,10 @@ export class Board {
         }
         this.ctx.storage.sql.exec("INSERT INTO imports VALUES (?, ?)", fingerprint, data.items.length);
         this.ctx.storage.sql.exec("INSERT INTO changes(op_id) VALUES (?)", `import:${fingerprint}`);
+        this.pruneHistory();
         return { ok: true, duplicate: false, count: data.items.length };
       });
-      if (result.ok && !("duplicate" in result && result.duplicate)) this.broadcast();
+      if (result.ok && !("duplicate" in result && result.duplicate)) this.broadcast(null);
       return json(result, result.ok ? 200 : 409);
     }
     if (url.pathname === "/api/events" && upgrade) {
@@ -196,7 +253,8 @@ export class Board {
       if (this.rows("SELECT epoch FROM settings")[0].epoch !== epoch ||
           !this.rows("SELECT hash FROM sessions WHERE hash=?", hash).length) return json({ error: "unauthorized" }, 401);
       const payload = JSON.stringify(op);
-      const result = this.ctx.storage.transactionSync(() => {
+      type OperationResult = { body: Outcome; status: number; changed: boolean; event?: ItemEvent };
+      const result: OperationResult = this.ctx.storage.transactionSync((): OperationResult => {
         const duplicate = this.rows("SELECT payload, response, status FROM operations WHERE id=?", op.id)[0];
         if (duplicate) return duplicate.payload === payload
           ? { body: JSON.parse(String(duplicate.response)), status: Number(duplicate.status), changed: false }
@@ -235,11 +293,13 @@ export class Board {
             JSON.stringify({ ok: false, error: "purged", purged: outcome.purged }), op.cardId);
           this.ctx.storage.sql.exec("INSERT INTO changes(op_id) VALUES (?)", op.id);
         }
-        if (outcome.ok) this.recordEvent(op, outcome.item || { ...JSON.parse(String(record!.data)), updated_at: new Date().toISOString() });
+        let event: ItemEvent | undefined;
+        if (outcome.ok) event = this.recordEvent(op, outcome.item || { ...JSON.parse(String(record!.data)), updated_at: new Date().toISOString() });
         this.ctx.storage.sql.exec("INSERT INTO operations VALUES (?, ?, ?, ?)", op.id, payload, JSON.stringify(outcome), status);
-        return { body: outcome, status, changed: outcome.ok };
+        this.pruneHistory();
+        return { body: outcome, status, changed: outcome.ok, event };
       });
-      if (result.changed) this.broadcast();
+      if (result.changed) this.broadcast({ item: result.body.item, purged: result.body.purged, event: result.event });
       return json(result.body, result.status);
     }
     return json({ error: "not found" }, 404);

@@ -57,3 +57,24 @@ jobs:
 
       - name: Runtime checks
         run: npm run test:runtime
+
+  audit:
+    name: Deterministic UI/UX audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Measured UI/UX invariants
+        run: npm run test:ui-audit

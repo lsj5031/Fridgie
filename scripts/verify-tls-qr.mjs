@@ -34,6 +34,12 @@ try {
   const cookie = (await context.cookies()).find((cookie) => cookie.name === "fridgie");
   assert.ok(cookie?.secure && cookie.httpOnly && cookie.sameSite === "Strict");
   assert.equal(await page.evaluate(() => document.cookie.includes("fridgie=")), false);
+  const tlsHeaders = await page.evaluate(async () => {
+    const response = await fetch(location.href);
+    return { hsts: response.headers.get("strict-transport-security"), csp: response.headers.get("content-security-policy") };
+  });
+  assert.match(tlsHeaders.hsts || "", /max-age=31536000/);
+  assert.match(tlsHeaders.csp || "", /upgrade-insecure-requests/);
   assert.equal(await page.evaluate(() => new Promise((resolve) => {
     const socket = new WebSocket(`wss://${location.host}/api/events`);
     const timer = setTimeout(() => { socket.close(); resolve(false); }, 10000);

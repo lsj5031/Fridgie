@@ -1,6 +1,5 @@
 import { createSignal, createMemo, createEffect, onSettled, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
-import { toPng } from "html-to-image";
 import { titleSyntax, matchesCard, matchesPalette, type Card, type Operation } from "../shared/model.ts";
 import { readLocal, visibleCards, enqueue, synchronize, connection, changeLocal, type LocalState, type EditorDraft } from "./sync.ts";
 import { Editor, safeMarkdown } from "./editor.tsx";
@@ -159,6 +158,8 @@ function App() {
     if (!cardElement || !top() || !isReview() || tearing()) return;
     const id = top()!.id, version = ++captureVersion;
     try {
+      const { toPng } = await import("html-to-image");
+      if (!cardElement || version !== captureVersion || id !== top()?.id || !isReview()) return;
       const dataURL = await toPng(cardElement, {
         pixelRatio: 2, skipFonts: true,
         style: { opacity: "1", boxShadow: "none", transform: "none" },
@@ -581,6 +582,7 @@ function App() {
     </section></Show>
     <Show when={isReview()} fallback={<Show when={isList()} fallback={<main class="desktop" aria-busy={ready() ? "false" : "true"}>
       <iframe title="Free paper board" src="/board.html" ref={(el) => { frame = el; }} onLoad={syncBoard} />
+      <h1 class="sr-only">{viewTitle()}</h1>
       <Show when={!ready()}><div class="board-state paper" role="status">Loading saved cards…</div></Show>
     </main>}>
       <main class="card-list" aria-label={globalSearch() ? "Search results" : `${filter() === "done" ? "Done" : filter() === "trash" ? "Trash" : "Saved"} cards`} aria-busy={ready() ? "false" : "true"}>

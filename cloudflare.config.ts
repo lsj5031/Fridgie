@@ -9,7 +9,7 @@ export default defineConfig({
     workersDev: true,
     domains: ["fridgie.liu.nz"],
     observability: { enabled: false },
-    assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*"] },
+    assets: { notFoundHandling: "single-page-application", runWorkerFirst: true },
     exports: { Board: exports.durableObject({ storage: "sqlite" }) },
     env: {
       ASSETS: bindings.assets(),

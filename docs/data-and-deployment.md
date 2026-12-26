@@ -32,9 +32,11 @@ The one Durable Object is the only authoritative writer. SQL transactionSync
 atomically records a mutation and its receipt. A duplicate operation ID returns
 the original result before permanent purge; a changed payload using the same ID is rejected. Stale
 revisions become retained drafts. Even a matching-revision ordinary edit cannot
-resurrect a tombstone; only explicit `restore` can. Tombstones and operation
-receipts have no automatic GC, deliberately preventing old offline operations
-from silently resurrecting data. Explicit purge requires a matching trashed
+resurrect a tombstone; only explicit `restore` can. Tombstones and permanent
+purge markers are retained indefinitely. Operation receipts and journal events
+use bounded retention (latest 10,000 receipts and 50,000 events), enough for
+normal offline retry and CLI catch-up; a device offline longer than those
+windows refreshes instead of replaying an evicted receipt. Explicit purge requires a matching trashed
 revision, removes the row and scrubs that card's prior receipt payloads/results.
 Those old operation IDs subsequently reject rather than replay content.
 The purge operation itself remains idempotent. Its content-free marker is
@@ -45,14 +47,25 @@ pages, existing backups, offline devices or independently retained user drafts.
 
 Browser IndexedDB writes the operation before attempting HTTP. Queued operations
 are overlaid on the last server snapshot. Server items merge by nondecreasing
-revision; WebSocket notifications trigger refresh, including notifications
-received during a running sync. Five retry delays (1/2/4/8/16s) are bounded per
+revision; WebSocket notifications carry a normal mutation's card and activity
+event so peers apply it without fetching the whole board, while imports and
+sequence gaps trigger a full snapshot refresh. Five retry delays (1/2/4/8/16s) are bounded per
 running client; online/manual Retry resets the budget. The queue remains durable
 after retry exhaustion. Body editors pin their opening revision and advance only
 along their own durable operation chain, not an unrelated remote snapshot.
 The server rejects descendants of a failed save, even if their predicted base
 happens to equal a later remote revision. This also protects undo operations
 from undoing an action that never committed.
+
+Every response carries a restrictive Content-Security-Policy, same-origin frame
+policy, nosniff, no-referrer and a minimal Permissions-Policy; HTTPS responses
+also send HSTS. The CSP allows the board renderer's bundled inline script/style
+and same-origin WebSocket only.
+
+Operation receipts are retained for the latest 10,000 operations and the
+journal for the latest 50,000 events. This bounds local storage while keeping
+normal retry, conflict and CLI-watch windows; a device offline longer than
+those windows may need a fresh sync. Permanent purge markers are never pruned.
 
 The same successful SQL transaction records one `item_events` row and updates a
 24-entry `activity` projection. Duplicate/rejected operations emit no event;

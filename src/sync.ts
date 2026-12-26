@@ -1,4 +1,4 @@
-import { applyOperation, parseOperation, validateOperationSize, operationRejection, type Card, type Operation, type Snapshot, type Outcome } from "../shared/model.ts";
+import { applyOperation, parseOperation, validateOperationSize, operationRejection, coalesceActivity, type Card, type Operation, type Snapshot, type Outcome, type Purged, type ItemEvent } from "../shared/model.ts";
 export interface Draft { operation: Operation; error: string }
 export interface EditorDraft {
   owner: string; cardId: string; base: number; generation: number; after?: string;
@@ -85,6 +85,40 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let websocket: WebSocket | undefined;
 const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("fridgie-v1") : undefined;
 if (channel) channel.onmessage = () => window.dispatchEvent(new Event("fridgie-local"));
+type ChangeMessage = { type?: string; seq?: number; full?: boolean; item?: Card; purged?: Purged; event?: ItemEvent };
+async function applyRemoteChange(message: ChangeMessage) {
+  const seq = message.seq;
+  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || message.full || (!message.item && !message.purged)) {
+    void synchronize();
+    return;
+  }
+  const current = await readLocal();
+  if (seq <= current.snapshot.seq) return;
+  // Missing an intermediate sequence means this is not a safe incremental apply.
+  if (seq > current.snapshot.seq + 1 || (message.event && message.event.seq > (current.snapshot.eventSeq || 0) + 1)) {
+    void synchronize();
+    return;
+  }
+  let needsFull = false;
+  await changeLocal((state) => {
+    if (seq <= state.snapshot.seq) return state;
+    if (seq > state.snapshot.seq + 1 || (message.event && message.event.seq > (state.snapshot.eventSeq || 0) + 1)) {
+      needsFull = true;
+      return state;
+    }
+    const snapshot = mergeSnapshot(state.snapshot, {
+      schema: 1, seq, items: message.item ? [message.item] : [], purged: message.purged ? [message.purged] : [],
+    });
+    const event = message.event;
+    if (!event || event.seq <= (snapshot.eventSeq || 0)) return { ...state, snapshot };
+    return { ...state, snapshot: {
+      ...snapshot,
+      eventSeq: event.seq,
+      activity: coalesceActivity([...(snapshot.activity || []), event]),
+    } };
+  });
+  if (needsFull) void synchronize();
+}
 export async function synchronize(reset = false): Promise<void> {
   if (reset) retries = 0;
   if (syncing) { requested = true; return; }
@@ -121,7 +155,13 @@ export async function synchronize(reset = false): Promise<void> {
     if (!websocket || websocket.readyState >= WebSocket.CLOSING) {
       websocket = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/events`);
       websocket.onopen = () => void synchronize();
-      websocket.onmessage = () => void synchronize();
+      websocket.onmessage = (event) => {
+        let message: ChangeMessage;
+        try { message = JSON.parse(String(event.data)); }
+        catch { void synchronize(); return; }
+        if (!message || message.type !== "changed") { void synchronize(); return; }
+        void applyRemoteChange(message);
+      };
       websocket.onclose = (event) => {
         websocket = undefined;
         if (event.code === 4001) setConnection("locked");

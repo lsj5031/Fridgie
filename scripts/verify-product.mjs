@@ -60,7 +60,12 @@ try {
   const duplicates = await Promise.all([send(create), send(create, tokenB)]);
   const results = await Promise.all(duplicates.map((res) => res.json()));
   assert.deepEqual(results[0], results[1]); assert.equal(results[0].item.rev, 1);
-  for (const [message] of await Promise.all(messages)) assert.deepEqual(JSON.parse(message), { type: "changed", seq: 1 });
+  for (const [message] of await Promise.all(messages)) {
+    const parsed = JSON.parse(message);
+    assert.equal(parsed.type, "changed"); assert.equal(parsed.seq, 1);
+    assert.equal(parsed.item.id, "synthetic-a"); assert.equal(parsed.item.rev, 1);
+    assert.equal(parsed.event.action, "created"); assert.equal(parsed.event.seq, 1);
+  }
   const reused = await send({ ...create, value: { title: "different" } });
   assert.equal(reused.status, 409);
   let snapshot = await (await request("board")).json();
